@@ -1,0 +1,27 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Jupyter & ML artifacts
+.ipynb_checkpoints/
+ml/data/
+ml/models/
+
+# Local caches & databases
+*.sqlite
+*.db
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
