@@ -5,6 +5,7 @@ import {
   DEFAULT_USE_MOCK,
   checkFile,
   checkText,
+  requestFix,
 } from "./api/client";
 import { DetailPanel } from "./components/DetailPanel";
 import { DocumentView } from "./components/DocumentView";
@@ -43,6 +44,8 @@ export default function App() {
   const [sourceLabel, setSourceLabel] = useState("");
   const [activeFilter, setActiveFilter] = useState<VerdictFilter>("ALL");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [fixingId, setFixingId] = useState<string | null>(null);
+  const [fixError, setFixError] = useState<string | null>(null);
 
   async function handleRunCheck() {
     setLoading(true);
@@ -123,6 +126,48 @@ export default function App() {
   function handleNextCitation() {
     if (selectedIndex >= 0 && selectedIndex < results.length - 1) {
       setSelectedId(results[selectedIndex + 1].cited_sentence.sentence_id);
+    }
+  }
+
+  async function handleRequestFix(sentenceId: string) {
+    if (!response) return;
+    const target = response.results.find(
+      (r) => r.cited_sentence.sentence_id === sentenceId
+    );
+    if (!target) return;
+
+    setFixingId(sentenceId);
+    setFixError(null);
+    try {
+      const fixSuggestion = await requestFix(
+        target.cited_sentence,
+        target.verdict,
+        { useMock, backendUrl }
+      );
+      setResponse((prev) => {
+        if (!prev) return prev;
+        const updatedResults = prev.results.map((r) =>
+          r.cited_sentence.sentence_id === sentenceId
+            ? { ...r, fix: fixSuggestion }
+            : r
+        );
+        const fixesFound = updatedResults.filter(
+          (r) => r.fix.status === "found"
+        ).length;
+        return {
+          ...prev,
+          summary: { ...prev.summary, fixes_found: fixesFound },
+          results: updatedResults,
+        };
+      });
+    } catch (err) {
+      setFixError(
+        err instanceof Error
+          ? err.message
+          : "Could not fetch alternative sources. Please try again."
+      );
+    } finally {
+      setFixingId(null);
     }
   }
 
@@ -288,6 +333,9 @@ export default function App() {
                   totalCount={results.length}
                   onPrev={handlePrevCitation}
                   onNext={handleNextCitation}
+                  fixingId={fixingId}
+                  fixError={fixError}
+                  onRequestFix={handleRequestFix}
                 />
               </div>
             </div>

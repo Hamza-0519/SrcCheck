@@ -11,10 +11,10 @@ import {
   FileLock2,
   Lightbulb,
   Quote,
-  Sparkles,
 } from "lucide-react";
 import type { CheckResultItem } from "../types/api";
 import { isFlaggedResult, VERDICT_META } from "../utils/verdictMeta";
+import { FixItPanel } from "./FixItPanel";
 
 interface DetailPanelProps {
   item: CheckResultItem | null;
@@ -22,6 +22,9 @@ interface DetailPanelProps {
   totalCount: number;
   onPrev: () => void;
   onNext: () => void;
+  fixingId: string | null;
+  fixError: string | null;
+  onRequestFix: (sentenceId: string) => void;
 }
 
 const PROBLEM_LABELS: Record<string, string> = {
@@ -56,6 +59,9 @@ export function DetailPanel({
   totalCount,
   onPrev,
   onNext,
+  fixingId,
+  fixError,
+  onRequestFix,
 }: DetailPanelProps) {
   const [showAllEvidence, setShowAllEvidence] = useState(false);
 
@@ -334,27 +340,18 @@ export function DetailPanel({
           )}
         </div>
 
-        {/* Part 4 Anchor: Fix It For Me Teaser */}
+        {/* Fix It For Me (Headline Feature) */}
         {flagged && (
-          <div className="rounded-lg border border-amber-300/80 bg-gradient-to-br from-amber-50/90 to-orange-50/40 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-950">
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                Fix it for me
-              </span>
-              <span className="rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] font-medium text-amber-900 border border-amber-200">
-                {item.fix.status === "found"
-                  ? `${item.fix.alternative_sources.length} verified source${
-                      item.fix.alternative_sources.length === 1 ? "" : "s"
-                    } + reword`
-                  : "Reword ready"}
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-amber-900/80">
-              Interactive before/after rewording and verified supporting papers panel
-              lands here in Part 4.
-            </p>
-          </div>
+          <FixItPanel
+            item={item}
+            fixing={fixingId === item.cited_sentence.sentence_id}
+            fixError={
+              fixingId === null || fixingId === item.cited_sentence.sentence_id
+                ? fixError
+                : null
+            }
+            onRequestFix={onRequestFix}
+          />
         )}
       </div>
     </aside>
