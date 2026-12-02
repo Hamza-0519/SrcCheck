@@ -8,6 +8,9 @@ python-multipart>=0.0.9   # needed by FastAPI for file uploads (POST /check-file
 pydantic>=2.6
 streamlit>=1.35
 
+# LLM judge (Yanfei's judge_llm.py uses the OpenAI-compatible client)
+openai>=1.30
+
 # HTTP + config
 requests>=2.31
 python-dotenv>=1.0
