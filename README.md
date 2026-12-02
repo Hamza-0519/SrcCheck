@@ -1,1 +1,2 @@
 # scrcheck
+type shii
