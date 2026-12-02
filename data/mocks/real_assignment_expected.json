@@ -1,0 +1,12 @@
+{
+  "_about": "Hand-labelled answers for real_assignment.txt (real papers, judged from their abstracts). Keyed by citation marker + start of sentence. Acceptable labels listed; used for Day 3 end-to-end checks and Day 4 threshold tuning.",
+  "Limiting social media use": ["SUPPORTS"],
+  "Kross et al. (2013) showed that Facebook use causes depression": ["OVERSTATES", "NOT_MENTIONED"],
+  "They also found that talking to people directly": ["CONTRADICTS"],
+  "Adolescents who spend more time on screens": ["SUPPORTS"],
+  "Twenge et al. (2018) proved that smartphones": ["OVERSTATES"],
+  "Students in traditional lectures": ["SUPPORTS"],
+  "Active learning also improves students' mental health": ["NOT_MENTIONED"],
+  "SciFact is a dataset": ["SUPPORTS"],
+  "Deep learning has transformed": ["CANT_TELL"]
+}

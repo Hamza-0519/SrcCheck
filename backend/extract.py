@@ -78,7 +78,8 @@ def split_sentences(paragraph: str) -> list[str]:
     """Regex sentence splitter that does not break on 'et al.', 'e.g.' etc."""
     protected = paragraph
     for abbr in ABBREVIATIONS:
-        protected = protected.replace(abbr, abbr.replace(".", DOT))
+        # Whole words only: "p." must not match the end of "group." or "relationship."
+        protected = re.sub(rf"(?<![A-Za-z]){re.escape(abbr)}", abbr.replace(".", DOT), protected)
     parts = re.split(r"(?<=[.!?])\s+(?=[A-Z\"“(\[])", protected)
     return [p.replace(DOT, ".").strip() for p in parts if p.strip()]
 
