@@ -1,0 +1,446 @@
+{
+  "document_id": "mock0001",
+  "summary": {
+    "total": 7,
+    "SUPPORTS": 2,
+    "CONTRADICTS": 1,
+    "OVERSTATES": 1,
+    "NOT_MENTIONED": 1,
+    "CANT_TELL": 2,
+    "fixes_found": 2
+  },
+  "results": [
+    {
+      "cited_sentence": {
+        "sentence_id": "s3",
+        "sentence": "Social media use increases anxiety among teenagers (Lee, 2021).",
+        "citation_marker": "(Lee, 2021)",
+        "reference_raw": "Lee, J. (2021). Social media use and adolescent anxiety. Journal of Youth Studies, 24(3), 101–118. https://doi.org/10.0000/mock.0004",
+        "paragraph_index": 1
+      },
+      "paper_match": {
+        "reference_raw": "Lee, J. (2021). Social media use and adolescent anxiety. Journal of Youth Studies, 24(3), 101–118. https://doi.org/10.0000/mock.0004",
+        "matched": true,
+        "match_confidence": 0.98,
+        "paper": {
+          "title": "Social media use and adolescent anxiety",
+          "authors": [
+            "J. Lee"
+          ],
+          "year": 2021,
+          "doi": "10.0000/mock.0004",
+          "openalex_id": null,
+          "venue": "Journal of Youth Studies",
+          "abstract": "We surveyed 200 secondary school students about their daily social media use. No significant association was found between daily use and anxiety scores. Participants were 200 secondary school students in one district.",
+          "open_access_url": null,
+          "full_text_available": false
+        },
+        "problems": []
+      },
+      "evidence": {
+        "sentence_id": "s3",
+        "evidence": [
+          {
+            "text": "No significant association was found between daily use and anxiety scores.",
+            "score": 0.81,
+            "source": "abstract"
+          },
+          {
+            "text": "Participants were 200 secondary school students in one district.",
+            "score": 0.55,
+            "source": "abstract"
+          },
+          {
+            "text": "We surveyed 200 secondary school students about their daily social media use.",
+            "score": 0.52,
+            "source": "abstract"
+          }
+        ]
+      },
+      "verdict": {
+        "sentence_id": "s3",
+        "label": "CONTRADICTS",
+        "confidence": 0.78,
+        "evidence_quote": "No significant association was found between daily use and anxiety scores.",
+        "explanation": "The paper found no significant link, but the sentence says social media increases anxiety.",
+        "reworded_sentence": "Lee (2021) found no significant association between social media use and anxiety among teenagers.",
+        "judge": "llm"
+      },
+      "verdict_nli": null,
+      "fix": {
+        "sentence_id": "s3",
+        "status": "found",
+        "search_query": "social media use anxiety teenagers",
+        "alternative_sources": [
+          {
+            "paper": {
+              "title": "MOCK: Daily social media time and anxiety symptoms in adolescents",
+              "authors": [
+                "A. Example",
+                "B. Example"
+              ],
+              "year": 2022,
+              "doi": "10.0000/mock.0101",
+              "openalex_id": null,
+              "venue": "Mock Journal of Adolescence",
+              "abstract": "Higher daily social media use was associated with increased anxiety symptoms in a sample of 1,200 adolescents.",
+              "open_access_url": null,
+              "full_text_available": false
+            },
+            "evidence_quote": "Higher daily social media use was associated with increased anxiety symptoms.",
+            "label": "SUPPORTS",
+            "confidence": 0.86,
+            "note": "Supports an association, not causation. Consider 'is associated with' instead of 'increases'."
+          }
+        ]
+      }
+    },
+    {
+      "cited_sentence": {
+        "sentence_id": "s4a",
+        "sentence": "Heavy use late at night is also linked to poorer sleep (Tan & Wong, 2020; Kumar et al., 2019).",
+        "citation_marker": "(Tan & Wong, 2020)",
+        "reference_raw": "Tan, M., & Wong, K. (2020). Bedtime social media use and sleep duration in secondary school students. Mock Journal of Adolescent Health, 15(2), 77–90. https://doi.org/10.0000/mock.0006",
+        "paragraph_index": 1
+      },
+      "paper_match": {
+        "reference_raw": "Tan, M., & Wong, K. (2020). Bedtime social media use and sleep duration in secondary school students. Mock Journal of Adolescent Health, 15(2), 77–90. https://doi.org/10.0000/mock.0006",
+        "matched": true,
+        "match_confidence": 0.98,
+        "paper": {
+          "title": "Bedtime social media use and sleep duration in secondary school students",
+          "authors": [
+            "M. Tan",
+            "K. Wong"
+          ],
+          "year": 2020,
+          "doi": "10.0000/mock.0006",
+          "openalex_id": null,
+          "venue": "Mock Journal of Adolescent Health",
+          "abstract": "Students who used social media in the hour before bed slept on average 40 minutes less than those who did not. Late-night use was associated with poorer self-reported sleep quality.",
+          "open_access_url": "https://example.org/mock-oa.pdf",
+          "full_text_available": false
+        },
+        "problems": []
+      },
+      "evidence": {
+        "sentence_id": "s4a",
+        "evidence": [
+          {
+            "text": "Late-night use was associated with poorer self-reported sleep quality.",
+            "score": 0.84,
+            "source": "abstract"
+          },
+          {
+            "text": "Students who used social media in the hour before bed slept on average 40 minutes less than those who did not.",
+            "score": 0.71,
+            "source": "abstract"
+          }
+        ]
+      },
+      "verdict": {
+        "sentence_id": "s4a",
+        "label": "SUPPORTS",
+        "confidence": 0.91,
+        "evidence_quote": "Late-night use was associated with poorer self-reported sleep quality.",
+        "explanation": "The paper links late-night social media use to poorer sleep, matching the sentence.",
+        "reworded_sentence": null,
+        "judge": "llm"
+      },
+      "verdict_nli": null,
+      "fix": {
+        "sentence_id": "s4a",
+        "status": "skipped",
+        "search_query": null,
+        "alternative_sources": []
+      }
+    },
+    {
+      "cited_sentence": {
+        "sentence_id": "s4b",
+        "sentence": "Heavy use late at night is also linked to poorer sleep (Tan & Wong, 2020; Kumar et al., 2019).",
+        "citation_marker": "(Kumar et al., 2019)",
+        "reference_raw": "Kumar, R., Singh, P., & Das, A. (2019). Night-time smartphone use and sleep quality among adolescents. Mock Sleep Research, 8(4), 200–214. https://doi.org/10.0000/mock.0003",
+        "paragraph_index": 1
+      },
+      "paper_match": {
+        "reference_raw": "Kumar, R., Singh, P., & Das, A. (2019). Night-time smartphone use and sleep quality among adolescents. Mock Sleep Research, 8(4), 200–214. https://doi.org/10.0000/mock.0003",
+        "matched": true,
+        "match_confidence": 0.98,
+        "paper": {
+          "title": "Night-time smartphone use and sleep quality among adolescents",
+          "authors": [
+            "R. Kumar",
+            "P. Singh",
+            "A. Das"
+          ],
+          "year": 2019,
+          "doi": "10.0000/mock.0003",
+          "openalex_id": null,
+          "venue": "Mock Sleep Research",
+          "abstract": "Night-time smartphone use was linked to shorter sleep and more daytime tiredness in 850 adolescents.",
+          "open_access_url": null,
+          "full_text_available": false
+        },
+        "problems": []
+      },
+      "evidence": {
+        "sentence_id": "s4b",
+        "evidence": [
+          {
+            "text": "Night-time smartphone use was linked to shorter sleep and more daytime tiredness in 850 adolescents.",
+            "score": 0.79,
+            "source": "abstract"
+          }
+        ]
+      },
+      "verdict": {
+        "sentence_id": "s4b",
+        "label": "SUPPORTS",
+        "confidence": 0.88,
+        "evidence_quote": "Night-time smartphone use was linked to shorter sleep and more daytime tiredness in 850 adolescents.",
+        "explanation": "The paper reports that night-time phone use is linked to poorer sleep.",
+        "reworded_sentence": null,
+        "judge": "llm"
+      },
+      "verdict_nli": null,
+      "fix": {
+        "sentence_id": "s4b",
+        "status": "skipped",
+        "search_query": null,
+        "alternative_sources": []
+      }
+    },
+    {
+      "cited_sentence": {
+        "sentence_id": "s5",
+        "sentence": "Ahmad (2022) proves that limiting screen time improves exam results.",
+        "citation_marker": "Ahmad (2022)",
+        "reference_raw": "Ahmad, N. (2022). Screen time and academic performance in Malaysian undergraduates. Mock Journal of Education, 5(2), 10–25. https://doi.org/10.0000/mock.0001",
+        "paragraph_index": 2
+      },
+      "paper_match": {
+        "reference_raw": "Ahmad, N. (2022). Screen time and academic performance in Malaysian undergraduates. Mock Journal of Education, 5(2), 10–25. https://doi.org/10.0000/mock.0001",
+        "matched": true,
+        "match_confidence": 0.98,
+        "paper": {
+          "title": "Screen time and academic performance in Malaysian undergraduates",
+          "authors": [
+            "N. Ahmad"
+          ],
+          "year": 2022,
+          "doi": "10.0000/mock.0001",
+          "openalex_id": null,
+          "venue": "Mock Journal of Education",
+          "abstract": "In a cross-sectional survey of 312 undergraduates, lower daily screen time was weakly correlated with higher exam grades (r = 0.18). The design does not allow causal conclusions.",
+          "open_access_url": null,
+          "full_text_available": false
+        },
+        "problems": []
+      },
+      "evidence": {
+        "sentence_id": "s5",
+        "evidence": [
+          {
+            "text": "In a cross-sectional survey of 312 undergraduates, lower daily screen time was weakly correlated with higher exam grades (r = 0.18).",
+            "score": 0.77,
+            "source": "abstract"
+          },
+          {
+            "text": "The design does not allow causal conclusions.",
+            "score": 0.48,
+            "source": "abstract"
+          }
+        ]
+      },
+      "verdict": {
+        "sentence_id": "s5",
+        "label": "OVERSTATES",
+        "confidence": 0.83,
+        "evidence_quote": "In a cross-sectional survey of 312 undergraduates, lower daily screen time was weakly correlated with higher exam grades (r = 0.18).",
+        "explanation": "Your sentence says 'proves', but the paper only found a weak correlation in a survey of 312 students and says it can't show cause and effect.",
+        "reworded_sentence": "Ahmad (2022) found that lower screen time was weakly correlated with higher exam results.",
+        "judge": "llm"
+      },
+      "verdict_nli": null,
+      "fix": {
+        "sentence_id": "s5",
+        "status": "none_found",
+        "search_query": "limiting screen time exam results",
+        "alternative_sources": []
+      }
+    },
+    {
+      "cited_sentence": {
+        "sentence_id": "s6",
+        "sentence": "Online peer support groups reduce loneliness in first-year students (Rahman, 2018).",
+        "citation_marker": "(Rahman, 2018)",
+        "reference_raw": "Rahman, S. (2018). Peer mentoring programmes and first-year transition. Mock Higher Education Review, 3(1), 44–58. https://doi.org/10.0000/mock.0005",
+        "paragraph_index": 2
+      },
+      "paper_match": {
+        "reference_raw": "Rahman, S. (2018). Peer mentoring programmes and first-year transition. Mock Higher Education Review, 3(1), 44–58. https://doi.org/10.0000/mock.0005",
+        "matched": true,
+        "match_confidence": 0.98,
+        "paper": {
+          "title": "Peer mentoring programmes and first-year transition",
+          "authors": [
+            "S. Rahman"
+          ],
+          "year": 2018,
+          "doi": "10.0000/mock.0005",
+          "openalex_id": null,
+          "venue": "Mock Higher Education Review",
+          "abstract": "This study evaluates a face-to-face peer mentoring programme. Mentored students reported higher academic confidence at the end of the first semester.",
+          "open_access_url": null,
+          "full_text_available": false
+        },
+        "problems": []
+      },
+      "evidence": {
+        "sentence_id": "s6",
+        "evidence": [
+          {
+            "text": "This study evaluates a face-to-face peer mentoring programme.",
+            "score": 0.58,
+            "source": "abstract"
+          },
+          {
+            "text": "Mentored students reported higher academic confidence at the end of the first semester.",
+            "score": 0.46,
+            "source": "abstract"
+          }
+        ]
+      },
+      "verdict": {
+        "sentence_id": "s6",
+        "label": "NOT_MENTIONED",
+        "confidence": 0.74,
+        "evidence_quote": "This study evaluates a face-to-face peer mentoring programme.",
+        "explanation": "The paper is about face-to-face mentoring and academic confidence; it doesn't mention online groups or loneliness.",
+        "reworded_sentence": "Peer mentoring has been linked to higher academic confidence among first-year students (Rahman, 2018).",
+        "judge": "llm"
+      },
+      "verdict_nli": null,
+      "fix": {
+        "sentence_id": "s6",
+        "status": "found",
+        "search_query": "online peer support groups loneliness first-year students",
+        "alternative_sources": [
+          {
+            "paper": {
+              "title": "MOCK: Online peer support communities and loneliness in first-year university students",
+              "authors": [
+                "C. Example"
+              ],
+              "year": 2020,
+              "doi": "10.0000/mock.0102",
+              "openalex_id": null,
+              "venue": "Mock Student Wellbeing Journal",
+              "abstract": "First-year students who joined an online peer support group reported significantly lower loneliness after eight weeks than a control group.",
+              "open_access_url": null,
+              "full_text_available": false
+            },
+            "evidence_quote": "First-year students who joined an online peer support group reported significantly lower loneliness after eight weeks than a control group.",
+            "label": "SUPPORTS",
+            "confidence": 0.81,
+            "note": null
+          }
+        ]
+      }
+    },
+    {
+      "cited_sentence": {
+        "sentence_id": "s7",
+        "sentence": "Short daily mindfulness sessions lower stress during exam periods (Chen, 2023).",
+        "citation_marker": "(Chen, 2023)",
+        "reference_raw": "Chen, L. (2023). Mindfulness practice and exam stress in university students. Mock Journal of Health Psychology, 12(1), 1–9. https://doi.org/10.0000/mock.0002",
+        "paragraph_index": 3
+      },
+      "paper_match": {
+        "reference_raw": "Chen, L. (2023). Mindfulness practice and exam stress in university students. Mock Journal of Health Psychology, 12(1), 1–9. https://doi.org/10.0000/mock.0002",
+        "matched": true,
+        "match_confidence": 0.98,
+        "paper": {
+          "title": "Mindfulness practice and exam stress in university students",
+          "authors": [
+            "L. Chen"
+          ],
+          "year": 2023,
+          "doi": "10.0000/mock.0002",
+          "openalex_id": null,
+          "venue": "Mock Journal of Health Psychology",
+          "abstract": "Mindfulness and exam stress.",
+          "open_access_url": null,
+          "full_text_available": false
+        },
+        "problems": []
+      },
+      "evidence": {
+        "sentence_id": "s7",
+        "evidence": [
+          {
+            "text": "Mindfulness and exam stress.",
+            "score": 0.4,
+            "source": "abstract"
+          }
+        ]
+      },
+      "verdict": {
+        "sentence_id": "s7",
+        "label": "CANT_TELL",
+        "confidence": 0.3,
+        "evidence_quote": "Mindfulness and exam stress.",
+        "explanation": "Only a very short abstract is available (the paper is paywalled), so we can't check this claim. Read the full paper before citing it.",
+        "reworded_sentence": null,
+        "judge": "llm"
+      },
+      "verdict_nli": null,
+      "fix": {
+        "sentence_id": "s7",
+        "status": "skipped",
+        "search_query": null,
+        "alternative_sources": []
+      }
+    },
+    {
+      "cited_sentence": {
+        "sentence_id": "s8",
+        "sentence": "Students who use social media for study groups also report a stronger sense of belonging (Osman, 2017).",
+        "citation_marker": "(Osman, 2017)",
+        "reference_raw": null,
+        "paragraph_index": 3
+      },
+      "paper_match": {
+        "reference_raw": null,
+        "matched": false,
+        "match_confidence": 0.0,
+        "paper": null,
+        "problems": [
+          "no_reference_entry",
+          "not_found"
+        ]
+      },
+      "evidence": {
+        "sentence_id": "s8",
+        "evidence": []
+      },
+      "verdict": {
+        "sentence_id": "s8",
+        "label": "CANT_TELL",
+        "confidence": 0.0,
+        "evidence_quote": null,
+        "explanation": "Source not found",
+        "reworded_sentence": null,
+        "judge": "llm"
+      },
+      "verdict_nli": null,
+      "fix": {
+        "sentence_id": "s8",
+        "status": "none_found",
+        "search_query": "students social media study groups sense belonging",
+        "alternative_sources": []
+      }
+    }
+  ]
+}

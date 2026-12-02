@@ -25,3 +25,11 @@ ml/models/
 .DS_Store
 .vscode/
 .idea/
+
+# Added from helya/setup
+.pytest_cache/
+frontend/feedback_log.*
+*.safetensors
+*.bin
+*.pt
+data/raw/
