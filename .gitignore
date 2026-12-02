@@ -15,6 +15,7 @@ env/
 # Jupyter & ML artifacts
 .ipynb_checkpoints/
 ml/data/
+ml/notebooks/data/
 ml/models/
 
 # Local caches & databases

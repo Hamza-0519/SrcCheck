@@ -125,8 +125,8 @@ def _get_llm_client() -> tuple[Any, str]:
     """Create an OpenAI-compatible client from environment variables."""
     from openai import OpenAI
 
-    api_key = os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY")
-    base_url = os.getenv("OPENAI_BASE_URL") or os.getenv("LLM_BASE_URL")
+    api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
+    base_url = os.getenv("LLM_BASE_URL") or os.getenv("OPENAI_BASE_URL")
     model = os.getenv("LLM_MODEL", "gpt-4o-mini")
 
     if not api_key:
