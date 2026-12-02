@@ -1,9 +1,13 @@
 """Run with:  pytest backend/test_extract.py -v"""
 from pathlib import Path
 
+import pytest
+
 from backend.extract import (
     expand_numbers,
     extract_cited_sentences,
+    read_upload,
+    split_reference_entries,
     split_sentences,
     strip_citations,
 )
@@ -75,3 +79,46 @@ def test_expand_numbers():
 
 def test_strip_citations():
     assert strip_citations("Use increases anxiety (Lee, 2021).") == "Use increases anxiety."
+
+
+def test_pdf_reference_list_split_into_entries():
+    # PDF text: one entry per wrapped line group, blank line only at the page break,
+    # which falls in the middle of the Kross entry.
+    refs = (
+        "Hunt, M. G., Marx, R., Lipson, C., & Young, J. (2018). No more FOMO: Limiting social media\n"
+        "decreases loneliness and depression. Journal of Social and Clinical Psychology, 37(10), 751–768.\n"
+        "Kross, E., Verduyn, P., Demiralp, E., Park, J., Lee, D. S., Lin, N., Shablack, H., Jonides, J., &\n"
+        "Ybarra, O. (2013). Facebook use predicts declines in subjective well-being in young\n"
+        "\n"
+        "adults. PLoS ONE, 8(8), e69841. https://doi.org/10.1371/journal.pone.0069841\n"
+        "Orben, A., & Przybylski, A. K. (2019). The association between adolescent well-being and\n"
+        "digital technology use. Nature Human Behaviour, 3(2), 173–182.\n"
+    )
+    entries = split_reference_entries(refs)
+    assert [e.split(",")[0] for e in entries] == ["Hunt", "Kross", "Orben"]
+    assert entries[1].endswith("10.1371/journal.pone.0069841")
+
+
+def test_typed_reference_list_with_wrapped_authors():
+    # Blank line between entries; the second entry's author list wraps onto a "Name, X." line.
+    refs = (
+        "Lee, J. (2021). Social media use and adolescent anxiety. Journal of Youth Studies, 24(3), 101–118.\n"
+        "\n"
+        "Tan, K., Wong, M.,\n"
+        "Kumar, R., & Lim, S. (2020). Late-night phone use and sleep. Sleep Health, 6(2), 1–9.\n"
+    )
+    entries = split_reference_entries(refs)
+    assert len(entries) == 2
+    assert entries[1].startswith("Tan, K., Wong, M., Kumar, R.")
+
+
+def test_scanned_pdf_gives_clear_error():
+    from pypdf import PdfWriter
+    import io
+
+    buf = io.BytesIO()
+    w = PdfWriter()
+    w.add_blank_page(width=595, height=842)  # a page with no text, like a scanned image
+    w.write(buf)
+    with pytest.raises(ValueError, match="scanned"):
+        read_upload(buf.getvalue(), "essay.pdf")

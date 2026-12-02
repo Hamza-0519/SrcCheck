@@ -36,6 +36,8 @@ NARRATIVE_RE = re.compile(rf"(?P<authors>{AUTHORS})\s+\((?P<years>(?:{YEAR})(?:\
 # Numeric / IEEE: [3], [1, 4], [2–5], [2-5]
 NUMERIC_RE = re.compile(r"\[(\d+(?:\s*[-–,]\s*\d+)*)\]")
 
+MIN_PDF_CHARS_PER_PAGE = 400  # below this on average, treat the PDF as scanned
+
 ABBREVIATIONS = ["et al.", "e.g.", "i.e.", "etc.", "vs.", "cf.", "Dr.", "Prof.", "approx.", "Fig.", "No.", "p.", "pp."]
 DOT = "<DOT>"
 
@@ -108,23 +110,31 @@ class RefEntry:
     year: Optional[str] = None
 
 
+def _entry_complete(entry: str) -> bool:
+    """Has a year and isn't mid-author-list (ending in ',', '&' or 'and'), so a wrapped
+    author line such as 'Tan, K., & Wong, M. (2021)...' isn't mistaken for a new entry."""
+    has_year = re.search(r"\b(?:19|20)\d{2}|n\.d\.", entry)
+    return bool(has_year and not re.search(r"(?:,|&|\band)\s*$", entry))
+
+
 def split_reference_entries(ref_text: str) -> list[str]:
-    ref_text = ref_text.strip()
-    if not ref_text:
-        return []
-    # Entries separated by blank lines -> easy case
-    if re.search(r"\n\s*\n", ref_text):
-        blocks = re.split(r"\n\s*\n", ref_text)
-        return [re.sub(r"\s*\n\s*", " ", b).strip() for b in blocks if b.strip()]
-    # Otherwise one entry per line, but join wrapped continuation lines
+    """Split a reference list into entries.
+
+    Works line by line: a line that looks like the start of an entry ("Lee, J.", "[1]", ...)
+    starts a new one, other lines are wrapped continuations. Blank lines also start a new entry
+    (typed lists / .docx), EXCEPT when the next line is clearly a continuation (lowercase, digit,
+    DOI/URL): in a PDF, blank lines mark page breaks, which can fall in the middle of an entry.
+    """
     entries: list[str] = []
-    for line in ref_text.splitlines():
-        if not line.strip():
-            continue
-        if not entries or ENTRY_START_RE.match(line):
-            entries.append(line.strip())
-        else:
-            entries[-1] += " " + line.strip()
+    for block in re.split(r"\n\s*\n", ref_text.strip()):
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        for i, line in enumerate(lines):
+            continuation = bool(re.match(r"[a-z0-9]|https?://|doi", line))
+            starts_entry = ENTRY_START_RE.match(line) and (not entries or _entry_complete(entries[-1]))
+            if not entries or starts_entry or (i == 0 and not continuation):
+                entries.append(line)
+            else:
+                entries[-1] += " " + line
     return entries
 
 
@@ -274,7 +284,15 @@ def read_upload(file_bytes: bytes, filename: str) -> str:
         from pypdf import PdfReader
 
         reader = PdfReader(io.BytesIO(file_bytes))
-        return "\n\n".join((page.extract_text() or "") for page in reader.pages)
+        text = "\n\n".join((page.extract_text() or "") for page in reader.pages)
+        # A real text page has ~1500+ chars. Far less means the page is an image (scanned PDF)
+        # and we'd only get stray labels/page numbers: say so instead of finding 0 citations.
+        if reader.pages and len(text.strip()) < MIN_PDF_CHARS_PER_PAGE * len(reader.pages):
+            raise ValueError(
+                "This PDF has almost no selectable text: it looks scanned. "
+                "Please upload the original .docx or a text-based PDF."
+            )
+        return text
     if name.endswith(".docx"):
         import docx
 
