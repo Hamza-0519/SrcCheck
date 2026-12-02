@@ -1,0 +1,138 @@
+import { Sparkles } from "lucide-react";
+import type { CheckSummary, VerdictLabel } from "../types/api";
+import { VERDICT_META, VERDICT_ORDER } from "../utils/verdictMeta";
+
+export type VerdictFilter = VerdictLabel | "ALL";
+
+interface SummaryBarProps {
+  summary: CheckSummary;
+  activeFilter: VerdictFilter;
+  onFilterChange: (next: VerdictFilter) => void;
+  sourceLabel?: string;
+}
+
+export function SummaryBar({
+  summary,
+  activeFilter,
+  onFilterChange,
+  sourceLabel,
+}: SummaryBarProps) {
+  const total = summary.total || 0;
+  const flaggedCount =
+    summary.CONTRADICTS + summary.OVERSTATES + summary.NOT_MENTIONED;
+
+  return (
+    <section
+      aria-label="Citation verdict summary"
+      className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-xs"
+    >
+      {/* Top Row: Headline count + Fixes Ready Pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-baseline gap-2.5">
+            <h2 className="font-serif text-xl font-medium text-[#171614]">
+              {total} {total === 1 ? "citation" : "citations"} checked
+            </h2>
+            {flaggedCount > 0 ? (
+              <span className="text-xs font-medium text-stone-500">
+                · {flaggedCount} flagged for review
+              </span>
+            ) : (
+              <span className="text-xs font-medium text-emerald-700">
+                · All clear
+              </span>
+            )}
+          </div>
+          {sourceLabel && (
+            <p className="mt-0.5 font-mono text-[11px] text-stone-400">
+              Source: {sourceLabel}
+            </p>
+          )}
+        </div>
+
+        {/* Fixes Found Callout */}
+        <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3.5 py-1.5 text-xs font-medium text-amber-950">
+          <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+          <span>
+            <strong>{summary.fixes_found}</strong>{" "}
+            {summary.fixes_found === 1 ? "verified fix" : "verified fixes"} ready
+          </span>
+        </div>
+      </div>
+
+      {/* Proportional Distribution Strip */}
+      {total > 0 && (
+        <div
+          className="mt-4 flex h-2 w-full overflow-hidden rounded-full bg-stone-100"
+          role="img"
+          aria-label="Verdict distribution bar"
+        >
+          {VERDICT_ORDER.map((label) => {
+            const count = summary[label];
+            if (!count) return null;
+            const pct = (count / total) * 100;
+            return (
+              <div
+                key={label}
+                style={{ width: `${pct}%` }}
+                className={`${VERDICT_META[label].barColor} transition-all duration-300`}
+                title={`${VERDICT_META[label].shortTitle}: ${count}`}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {/* Filterable Verdict Tiles */}
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <button
+          type="button"
+          onClick={() => onFilterChange("ALL")}
+          className={`flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition cursor-pointer ${
+            activeFilter === "ALL"
+              ? "border-[#171614] bg-[#171614] text-white"
+              : "border-stone-200 bg-[#FAF9F6]/60 text-[#171614] hover:border-stone-300 hover:bg-stone-50"
+          }`}
+        >
+          <span
+            className={`text-[11px] font-medium ${
+              activeFilter === "ALL" ? "text-stone-300" : "text-stone-500"
+            }`}
+          >
+            All citations
+          </span>
+          <span className="mt-0.5 font-mono text-lg font-semibold leading-tight">
+            {total}
+          </span>
+        </button>
+
+        {VERDICT_ORDER.map((label) => {
+          const meta = VERDICT_META[label];
+          const count = summary[label];
+          const isActive = activeFilter === label;
+
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => onFilterChange(isActive ? "ALL" : label)}
+              className={`flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition cursor-pointer ${
+                isActive
+                  ? `${meta.tileActiveRing} ring-2`
+                  : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50/70"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-600">
+                <span className={`h-2 w-2 rounded-full ${meta.dotColor}`} />
+                {meta.shortTitle}
+              </span>
+              <span className="mt-0.5 font-mono text-lg font-semibold leading-tight text-[#171614]">
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

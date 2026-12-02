@@ -1,180 +1,237 @@
 import { useState } from "react";
-import { BookOpenCheck, CheckCircle2, Play, Server, WifiOff } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
 import {
   DEFAULT_BACKEND_URL,
   DEFAULT_USE_MOCK,
-  checkHealth,
+  checkFile,
   checkText,
 } from "./api/client";
-import { SAMPLE_INPUT_TEXT } from "./data/mockData";
-import type { CheckResponse } from "./types/api";
+import { Header } from "./components/Header";
+import { InputPanel, type InputTab } from "./components/InputPanel";
+import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
+import { VERDICT_META } from "./utils/verdictMeta";
+import type { CheckResponse, JudgeMode } from "./types/api";
+
+const LOADING_STEPS = [
+  "Extracting cited sentences…",
+  "Looking up papers…",
+  "Judging claims against evidence…",
+  "Searching for better sources…",
+];
 
 export default function App() {
   const [useMock, setUseMock] = useState(DEFAULT_USE_MOCK);
   const [backendUrl, setBackendUrl] = useState(DEFAULT_BACKEND_URL);
-  const [healthStatus, setHealthStatus] = useState<"idle" | "ok" | "error">("idle");
 
+  // Input state
+  const [activeTab, setActiveTab] = useState<InputTab>("paste");
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [judge, setJudge] = useState<JudgeMode>("llm");
+  const [findFixes, setFindFixes] = useState(true);
+  const [inputCollapsed, setInputCollapsed] = useState(false);
+
+  // Result state
   const [loading, setLoading] = useState(false);
+  const [loadingStep, setLoadingStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<CheckResponse | null>(null);
-  const [sourceLabel, setSourceLabel] = useState<string>("");
+  const [sourceLabel, setSourceLabel] = useState("");
+  const [activeFilter, setActiveFilter] = useState<VerdictFilter>("ALL");
 
-  async function handleHealthCheck() {
-    const ok = await checkHealth(backendUrl);
-    setHealthStatus(ok ? "ok" : "error");
-  }
-
-  async function handleSmokeTest() {
+  async function handleRunCheck() {
     setLoading(true);
     setError(null);
+    setActiveFilter("ALL");
+
+    let stepIndex = 0;
+    setLoadingStep(LOADING_STEPS[0]);
+    const timer = window.setInterval(() => {
+      stepIndex = Math.min(stepIndex + 1, LOADING_STEPS.length - 1);
+      setLoadingStep(LOADING_STEPS[stepIndex]);
+    }, 1200);
+
     try {
-      const result = await checkText(
-        { text: SAMPLE_INPUT_TEXT, judge: "llm", find_fixes: true },
-        { useMock, backendUrl }
-      );
-      setResponse(result.data);
-      setSourceLabel(result.source);
+      const config = { useMock, backendUrl };
+      const outcome =
+        activeTab === "upload" && file
+          ? await checkFile(file, judge, findFixes, config)
+          : await checkText({ text, judge, find_fixes: findFixes }, config);
+
+      setResponse(outcome.data);
+      setSourceLabel(outcome.source);
+      setInputCollapsed(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error occurred.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while checking citations. Please try again."
+      );
     } finally {
+      window.clearInterval(timer);
       setLoading(false);
+      setLoadingStep("");
     }
   }
 
+  const filteredResults =
+    response?.results.filter((item) =>
+      activeFilter === "ALL" ? true : item.verdict.label === activeFilter
+    ) ?? [];
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* Header */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-              <BookOpenCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900">
-                Does Your Source Actually Say That?
-              </h1>
-              <p className="text-xs text-slate-500">
-                Verify citations against real papers &amp; get honest fixes
-              </p>
-            </div>
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#171614]">
+      <Header
+        useMock={useMock}
+        onUseMockChange={setUseMock}
+        backendUrl={backendUrl}
+        onBackendUrlChange={setBackendUrl}
+      />
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8 space-y-6">
+        {/* Editorial Intro (shown before results so workspace stays uncluttered) */}
+        {!response && (
+          <div className="max-w-2xl pt-2 pb-1">
+            <h1 className="font-serif text-3xl font-medium tracking-tight text-[#171614] sm:text-4xl">
+              Check if your cited sources actually back your claims.
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-stone-600 sm:text-base">
+              Paste your draft or upload a document. We match each citation to the real
+              paper, quote the relevant evidence, explain mismatches, and suggest honest
+              rewords or verified supporting papers.
+            </p>
           </div>
+        )}
 
-          {/* Connection Controls */}
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={useMock}
-                onChange={(e) => {
-                  setUseMock(e.target.checked);
-                  setHealthStatus("idle");
-                }}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              <span className="font-medium text-slate-700">Mock Mode</span>
-            </label>
-
-            {!useMock && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="url"
-                  value={backendUrl}
-                  onChange={(e) => {
-                    setBackendUrl(e.target.value);
-                    setHealthStatus("idle");
-                  }}
-                  placeholder="http://localhost:8000"
-                  className="w-48 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleHealthCheck}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                >
-                  <Server className="h-3.5 w-3.5" />
-                  Test
-                </button>
-                {healthStatus === "ok" && (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> OK
-                  </span>
-                )}
-                {healthStatus === "error" && (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-rose-700">
-                    <WifiOff className="h-3.5 w-3.5" /> Offline
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content (Part 1 Skeleton) */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
-                Part 1 — App Skeleton
+        {/* Input Section (collapsible once results exist) */}
+        {response && inputCollapsed ? (
+          <div className="flex items-center justify-between rounded-xl border border-stone-200/90 bg-white px-5 py-3">
+            <div className="text-xs text-stone-600">
+              Checking{" "}
+              <span className="font-medium text-[#171614]">
+                {activeTab === "upload" && file ? file.name : "pasted assignment"}
+              </span>{" "}
+              · Judge:{" "}
+              <span className="font-mono font-medium uppercase text-[#171614]">
+                {judge}
               </span>
-              <h2 className="mt-2 text-xl font-semibold text-slate-900">
-                Frontend &amp; API Contract Smoke Test
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Click below to verify that the TypeScript client loads the Section 5.6
-                citation check payload cleanly ({useMock ? "Mock Mode" : backendUrl}).
-              </p>
             </div>
-
             <button
               type="button"
-              onClick={handleSmokeTest}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+              onClick={() => setInputCollapsed(false)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#171614] hover:bg-stone-100 cursor-pointer"
             >
-              <Play className="h-4 w-4" />
-              {loading ? "Checking..." : "Run Sample Check"}
+              <span>Edit input</span>
+              <ChevronDown className="h-3.5 w-3.5" />
             </button>
           </div>
+        ) : (
+          <div className="space-y-2">
+            {response && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setInputCollapsed(true)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#171614] cursor-pointer"
+                >
+                  <span>Collapse editor</span>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            <InputPanel
+              text={text}
+              onTextChange={setText}
+              file={file}
+              onFileChange={setFile}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              judge={judge}
+              onJudgeChange={setJudge}
+              findFixes={findFixes}
+              onFindFixesChange={setFindFixes}
+              loading={loading}
+              loadingStep={loadingStep}
+              onSubmit={handleRunCheck}
+            />
+          </div>
+        )}
 
-          {error && (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-              {error}
+        {/* Friendly Error Banner */}
+        {error && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3.5 text-sm text-red-900">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+            <div>
+              <p className="font-medium">Could not complete citation check</p>
+              <p className="mt-0.5 text-xs text-red-800/90">{error}</p>
             </div>
-          )}
+          </div>
+        )}
 
-          {response && (
-            <div className="mt-6 space-y-4">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                Loaded <strong>{response.summary.total}</strong> cited sentences from{" "}
-                <code className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs">
-                  {sourceLabel}
-                </code>{" "}
-                (Document ID:{" "}
-                <code className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs">
-                  {response.document_id}
-                </code>
-                , Fixes found: <strong>{response.summary.fixes_found}</strong>).
+        {/* Results: Summary Bar + Compact Preview List (Part 3 expands this into Document View + Detail Panel) */}
+        {response && (
+          <div className="space-y-4">
+            <SummaryBar
+              summary={response.summary}
+              activeFilter={activeFilter}
+              onFilterChange={setActiveFilter}
+              sourceLabel={sourceLabel}
+            />
+
+            <section className="rounded-xl border border-stone-200/90 bg-white">
+              <div className="flex items-center justify-between border-b border-stone-200/80 px-5 py-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  Cited sentences ({filteredResults.length})
+                </h3>
+                <span className="text-[11px] text-stone-400">
+                  Document view &amp; detail panel coming in Part 3
+                </span>
               </div>
 
-              <details className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <summary className="cursor-pointer text-sm font-medium text-slate-700">
-                  Preview raw response JSON (debug)
-                </summary>
-                <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100">
-                  {JSON.stringify(response, null, 2)}
-                </pre>
-              </details>
-            </div>
-          )}
-        </div>
+              {filteredResults.length === 0 ? (
+                <div className="px-5 py-10 text-center text-sm text-stone-500">
+                  No citations match this verdict filter.
+                </div>
+              ) : (
+                <ul className="divide-y divide-stone-100">
+                  {filteredResults.map((item) => {
+                    const meta = VERDICT_META[item.verdict.label];
+                    return (
+                      <li
+                        key={item.cited_sentence.sentence_id}
+                        className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start sm:justify-between"
+                      >
+                        <div className="space-y-1">
+                          <p className="text-sm leading-relaxed text-[#171614]">
+                            {item.cited_sentence.sentence}
+                          </p>
+                          <p className="text-xs text-stone-500">
+                            {item.paper_match.paper?.title ?? "Source not matched"}
+                            {item.paper_match.paper?.year
+                              ? ` (${item.paper_match.paper.year})`
+                              : ""}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border px-2.5 py-1 text-[11px] font-medium ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${meta.dotColor}`} />
+                          {meta.shortTitle}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
+        )}
       </main>
 
-      {/* Footer Disclaimer */}
-      <footer className="border-t border-slate-200 bg-white py-4">
-        <div className="mx-auto max-w-6xl px-6 text-center text-xs text-slate-500">
+      {/* Ethics & Accuracy Disclaimer */}
+      <footer className="border-t border-stone-200/80 bg-[#FAF9F6] py-5">
+        <div className="mx-auto max-w-6xl px-6 text-center text-xs text-stone-500">
           This tool helps you check citations. It can make mistakes; always read the
           source yourself before citing it.
         </div>
