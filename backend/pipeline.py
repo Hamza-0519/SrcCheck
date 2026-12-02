@@ -40,8 +40,26 @@ MAX_WORKERS = 6
 # in parallel, so without this every call past the limit failed with 429 and its candidate was
 # silently dropped. LLM judge calls share a small number of slots and back off on 429.
 LLM_MAX_CONCURRENT = int(os.getenv("LLM_MAX_CONCURRENT", "2"))
-LLM_RATE_LIMIT_RETRIES = 4
+# Calls per minute we allow ourselves (Gemini free tier ~15). Pacing avoids most 429s up front;
+# set LLM_RPM=0 with a paid key to turn pacing off.
+LLM_RPM = float(os.getenv("LLM_RPM", "15"))
+LLM_RATE_LIMIT_RETRIES = 6
 _llm_slots = threading.BoundedSemaphore(LLM_MAX_CONCURRENT)
+_pace_lock = threading.Lock()
+_next_call_at = 0.0
+
+
+def _wait_for_turn() -> None:
+    """Space LLM call starts at least 60/LLM_RPM seconds apart (across all threads)."""
+    global _next_call_at
+    if LLM_RPM <= 0:
+        return
+    with _pace_lock:
+        now = time.monotonic()
+        start = max(now, _next_call_at)
+        _next_call_at = start + 60.0 / LLM_RPM
+    if start > now:
+        time.sleep(start - now)
 
 
 def _is_rate_limit(e: Exception) -> bool:
@@ -50,17 +68,19 @@ def _is_rate_limit(e: Exception) -> bool:
 
 
 def rate_limited(fn: Callable) -> Callable:
-    """Wrap an LLM judge: at most LLM_MAX_CONCURRENT calls at once; on 429 wait 4s, 8s, 16s, 30s and retry."""
+    """Wrap an LLM judge: paced to LLM_RPM, at most LLM_MAX_CONCURRENT at once; on 429 back off
+    (4s, 8s, 16s, 30s, 60s, 60s) and retry."""
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         for attempt in range(LLM_RATE_LIMIT_RETRIES + 1):
+            _wait_for_turn()
             with _llm_slots:
                 try:
                     return fn(*args, **kwargs)
                 except Exception as e:
                     if not _is_rate_limit(e) or attempt == LLM_RATE_LIMIT_RETRIES:
                         raise
-            wait = min(4 * 2 ** attempt, 30) + random.random()  # sleep without holding a slot
+            wait = min(4 * 2 ** attempt, 60) + random.random()  # sleep without holding a slot
             print(f"[pipeline] LLM rate limit (429), retrying in {wait:.0f}s")
             time.sleep(wait)
     return wrapper
