@@ -1,27 +1,35 @@
-# Secrets
+# Environment variables & secrets
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
 .venv/
 venv/
-.pytest_cache/
+env/
 
-# Local caches / logs
-backend/cache.sqlite
+# Jupyter & ML artifacts
+.ipynb_checkpoints/
+ml/data/
+ml/models/
+
+# Local caches & databases
 *.sqlite
-frontend/feedback_log.*
+*.db
 
-# Big model files (push to Hugging Face Hub instead)
-ml/models/*
-!ml/models/.gitkeep
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
+
+# Added from helya/setup
+.pytest_cache/
+frontend/feedback_log.*
 *.safetensors
 *.bin
 *.pt
-
-# Student data: only commit anonymised test sets
 data/raw/
-
-# macOS
-.DS_Store
