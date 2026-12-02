@@ -1,0 +1,129 @@
+import { MOCK_CHECK_RESPONSE } from "../data/mockData";
+import type {
+  CheckRequest,
+  CheckResponse,
+  CitedSentence,
+  FixSuggestion,
+  JudgeMode,
+  Verdict,
+} from "../types/api";
+
+export const DEFAULT_USE_MOCK =
+  (import.meta.env.VITE_USE_MOCK ?? "true").toLowerCase() === "true";
+
+export const DEFAULT_BACKEND_URL = (
+  import.meta.env.VITE_BACKEND_URL ?? "http://localhost:8000"
+).replace(/\/+$/, "");
+
+export interface ApiClientConfig {
+  useMock: boolean;
+  backendUrl: string;
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function checkHealth(backendUrl: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${backendUrl.replace(/\/+$/, "")}/health`);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function checkText(
+  request: CheckRequest,
+  config: ApiClientConfig
+): Promise<{ data: CheckResponse; source: string }> {
+  if (config.useMock) {
+    await delay(250);
+    return {
+      data: structuredClone(MOCK_CHECK_RESPONSE),
+      source: "mock (src/data/mockData.ts)",
+    };
+  }
+
+  const url = `${config.backendUrl.replace(/\/+$/, "")}/check`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Backend returned ${res.status}: ${await res.text()}`);
+  }
+
+  const data = (await res.json()) as CheckResponse;
+  return { data, source: `POST ${url}` };
+}
+
+export async function checkFile(
+  file: File,
+  judge: JudgeMode,
+  findFixes: boolean,
+  config: ApiClientConfig
+): Promise<{ data: CheckResponse; source: string }> {
+  if (config.useMock) {
+    await delay(250);
+    return {
+      data: structuredClone(MOCK_CHECK_RESPONSE),
+      source: `mock for ${file.name}`,
+    };
+  }
+
+  const url = `${config.backendUrl.replace(/\/+$/, "")}/check-file`;
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("judge", judge);
+  formData.append("find_fixes", String(findFixes));
+
+  const res = await fetch(url, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    throw new Error(`Backend returned ${res.status}: ${await res.text()}`);
+  }
+
+  const data = (await res.json()) as CheckResponse;
+  return { data, source: `POST ${url}` };
+}
+
+export async function requestFix(
+  citedSentence: CitedSentence,
+  verdict: Verdict,
+  config: ApiClientConfig
+): Promise<FixSuggestion> {
+  if (config.useMock) {
+    await delay(300);
+    const match = MOCK_CHECK_RESPONSE.results.find(
+      (item) => item.cited_sentence.sentence_id === citedSentence.sentence_id
+    );
+    return (
+      match?.fix ?? {
+        sentence_id: citedSentence.sentence_id,
+        status: "none_found",
+        search_query: "",
+        alternative_sources: [],
+      }
+    );
+  }
+
+  const url = `${config.backendUrl.replace(/\/+$/, "")}/fix`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      cited_sentence: citedSentence,
+      verdict,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Fix request failed (${res.status}): ${await res.text()}`);
+  }
+
+  return (await res.json()) as FixSuggestion;
+}
