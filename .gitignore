@@ -1,0 +1,27 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Local caches / logs
+backend/cache.sqlite
+*.sqlite
+frontend/feedback_log.*
+
+# Big model files (push to Hugging Face Hub instead)
+ml/models/*
+!ml/models/.gitkeep
+*.safetensors
+*.bin
+*.pt
+
+# Student data: only commit anonymised test sets
+data/raw/
+
+# macOS
+.DS_Store

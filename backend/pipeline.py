@@ -1,0 +1,183 @@
+"""Connects steps 1→5. Owner: Helya.
+
+    run_check(text, judge="llm", find_fixes=True) -> dict   (Section 5.6 response)
+    run_fix(cited, verdict) -> dict                         (one FixSuggestion, for POST /fix)
+
+Yanfei's judge functions are imported if they exist; otherwise safe stubs are used
+(stubs return CANT_TELL and never say SUPPORTS, so no fake fixes are suggested).
+"""
+from __future__ import annotations
+
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Callable, Optional
+
+from backend.extract import extract_cited_sentences
+from backend.fix import find_fixes as _find_fixes
+from backend.lookup import lookup_paper
+from backend.retrieve import retrieve_evidence
+from backend.schemas import (
+    FLAG_LABELS,
+    LABELS,
+    CheckResponse,
+    CheckResult,
+    CitedSentence,
+    Evidence,
+    EvidenceSet,
+    FixSuggestion,
+    PaperMatch,
+    Verdict,
+)
+
+MAX_WORKERS = 6
+
+
+# --------------------------------------------------------------------------- #
+# Judges (Yanfei's code, with stubs until it's ready)
+# --------------------------------------------------------------------------- #
+def _stub_judge(name: str):
+    def judge(cited: CitedSentence, evidence: EvidenceSet) -> Verdict:
+        return Verdict(
+            sentence_id=cited.sentence_id,
+            label="CANT_TELL",
+            confidence=0.0,
+            evidence_quote=evidence.evidence[0].text if evidence.evidence else None,
+            explanation=f"{name.upper()} judge not connected yet (stub).",
+            judge=name,
+        )
+    return judge
+
+
+def _stub_candidate_judge(sentence: str, evidence: list[dict]) -> dict:
+    return {"label": "NOT_MENTIONED", "confidence": 0.0}
+
+
+def load_judges() -> dict[str, Callable]:
+    judges: dict[str, Callable] = {
+        "llm": _stub_judge("llm"),
+        "nli": _stub_judge("nli"),
+        "candidate_llm": _stub_candidate_judge,
+        "candidate_nli": _stub_candidate_judge,
+    }
+    try:
+        from backend.judge_llm import judge_llm
+        judges["llm"] = judge_llm
+    except Exception:  # missing file, or an error inside it
+        print("[pipeline] backend.judge_llm.judge_llm not found: using stub")
+    try:
+        from backend.judge_llm import judge_candidate
+        judges["candidate_llm"] = judge_candidate
+    except Exception:  # missing file, or an error inside it
+        print("[pipeline] backend.judge_llm.judge_candidate not found: using stub")
+    try:
+        from backend.judge_nli import judge_nli
+        judges["nli"] = judge_nli
+    except Exception:  # missing file, or an error inside it
+        print("[pipeline] backend.judge_nli.judge_nli not found: using stub")
+    try:
+        from backend.judge_nli import judge_candidate as judge_candidate_nli
+        judges["candidate_nli"] = judge_candidate_nli
+    except Exception:
+        judges["candidate_nli"] = judges["candidate_llm"]
+    return judges
+
+
+JUDGES = load_judges()
+
+
+# --------------------------------------------------------------------------- #
+# Per-citation processing
+# --------------------------------------------------------------------------- #
+def _cant_tell(sid: str, explanation: str, judge: str) -> Verdict:
+    return Verdict(sentence_id=sid, label="CANT_TELL", confidence=0.0, explanation=explanation, judge=judge)
+
+
+def _judge_one(judge_name: str, cited: CitedSentence, evidence: EvidenceSet, match: PaperMatch) -> Verdict:
+    if not match.matched:
+        return _cant_tell(cited.sentence_id, "Source not found", judge_name)
+    if not evidence.evidence:
+        return _cant_tell(cited.sentence_id, "Only metadata is available for this paper (no abstract).", judge_name)
+    try:
+        return JUDGES[judge_name](cited, evidence)
+    except Exception as e:
+        print(f"[pipeline] {judge_name} judge failed on {cited.sentence_id}: {e}")
+        return _cant_tell(cited.sentence_id, "The judge failed on this citation; please try again.", judge_name)
+
+
+def is_flagged(verdict: Verdict, match: PaperMatch) -> bool:
+    return verdict.label in FLAG_LABELS or not match.matched
+
+
+def process_one(cited: CitedSentence, match: PaperMatch, judge: str, find_fixes: bool) -> CheckResult:
+    # Step 3: retrieve
+    evidence = EvidenceSet(sentence_id=cited.sentence_id)
+    if match.matched and match.paper:
+        evidence.evidence = [Evidence(**e) for e in retrieve_evidence(cited.sentence, match.paper.model_dump())]
+
+    # Step 4: judge
+    primary = "nli" if judge == "nli" else "llm"
+    verdict = _judge_one(primary, cited, evidence, match)
+    verdict_nli = _judge_one("nli", cited, evidence, match) if judge == "both" else None
+
+    # Step 5: fix
+    fix: Optional[FixSuggestion]
+    if not is_flagged(verdict, match):
+        fix = FixSuggestion(sentence_id=cited.sentence_id, status="skipped")
+    elif find_fixes:
+        fix = _find_fixes(
+            cited, verdict, JUDGES[f"candidate_{primary}"],
+            paper_found=match.matched, exclude=match.paper,
+        )
+    else:
+        fix = None  # frontend loads it on demand via POST /fix
+
+    return CheckResult(
+        cited_sentence=cited, paper_match=match, evidence=evidence,
+        verdict=verdict, verdict_nli=verdict_nli, fix=fix,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Public functions
+# --------------------------------------------------------------------------- #
+def run_check(
+    text: str,
+    judge: str = "llm",
+    find_fixes: bool = True,
+    progress: Optional[Callable[[int, int], None]] = None,
+) -> dict:
+    cited_list = extract_cited_sentences(text)
+
+    # Step 2: look up each UNIQUE reference once, in parallel
+    unique_refs = list(dict.fromkeys(c.reference_raw for c in cited_list))
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        matches = dict(zip(unique_refs, pool.map(lookup_paper, unique_refs)))
+
+    # Steps 3–5 per citation, in parallel (LLM calls are slow)
+    results: list[CheckResult] = [None] * len(cited_list)  # type: ignore
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {
+            pool.submit(process_one, c, matches[c.reference_raw], judge, find_fixes): i
+            for i, c in enumerate(cited_list)
+        }
+        for done, fut in enumerate(as_completed(futures), start=1):
+            results[futures[fut]] = fut.result()
+            if progress:
+                progress(done, len(cited_list))
+
+    summary = {"total": len(results), **{lab: 0 for lab in LABELS}, "fixes_found": 0}
+    for r in results:
+        summary[r.verdict.label] += 1
+        if r.fix and r.fix.status == "found":
+            summary["fixes_found"] += 1
+
+    response = CheckResponse(document_id=uuid.uuid4().hex[:8], summary=summary, results=results)
+    return response.model_dump()
+
+
+def run_fix(cited: CitedSentence, verdict: Verdict) -> dict:
+    """On-demand fix for one sentence (POST /fix)."""
+    match = lookup_paper(cited.reference_raw)  # cached, so cheap after /check
+    judge_fn = JUDGES["candidate_nli" if verdict.judge == "nli" else "candidate_llm"]
+    fix = _find_fixes(cited, verdict, judge_fn, paper_found=match.matched, exclude=match.paper)
+    return fix.model_dump()
