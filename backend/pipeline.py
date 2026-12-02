@@ -8,6 +8,11 @@ Yanfei's judge functions are imported if they exist; otherwise safe stubs are us
 """
 from __future__ import annotations
 
+import functools
+import os
+import random
+import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Optional
@@ -30,6 +35,35 @@ from backend.schemas import (
 )
 
 MAX_WORKERS = 6
+
+# The free Gemini tier allows only a few requests per minute. The fix step fires many judge calls
+# in parallel, so without this every call past the limit failed with 429 and its candidate was
+# silently dropped. LLM judge calls share a small number of slots and back off on 429.
+LLM_MAX_CONCURRENT = int(os.getenv("LLM_MAX_CONCURRENT", "2"))
+LLM_RATE_LIMIT_RETRIES = 4
+_llm_slots = threading.BoundedSemaphore(LLM_MAX_CONCURRENT)
+
+
+def _is_rate_limit(e: Exception) -> bool:
+    text = str(e).lower()
+    return getattr(e, "status_code", None) == 429 or "429" in text or "resource_exhausted" in text
+
+
+def rate_limited(fn: Callable) -> Callable:
+    """Wrap an LLM judge: at most LLM_MAX_CONCURRENT calls at once; on 429 wait 4s, 8s, 16s, 30s and retry."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        for attempt in range(LLM_RATE_LIMIT_RETRIES + 1):
+            with _llm_slots:
+                try:
+                    return fn(*args, **kwargs)
+                except Exception as e:
+                    if not _is_rate_limit(e) or attempt == LLM_RATE_LIMIT_RETRIES:
+                        raise
+            wait = min(4 * 2 ** attempt, 30) + random.random()  # sleep without holding a slot
+            print(f"[pipeline] LLM rate limit (429), retrying in {wait:.0f}s")
+            time.sleep(wait)
+    return wrapper
 
 
 # --------------------------------------------------------------------------- #
@@ -61,12 +95,12 @@ def load_judges() -> dict[str, Callable]:
     }
     try:
         from backend.judge_llm import judge_llm
-        judges["llm"] = judge_llm
+        judges["llm"] = rate_limited(judge_llm)
     except Exception:  # missing file, or an error inside it
         print("[pipeline] backend.judge_llm.judge_llm not found: using stub")
     try:
         from backend.judge_llm import judge_candidate
-        judges["candidate_llm"] = judge_candidate
+        judges["candidate_llm"] = rate_limited(judge_candidate)
     except Exception:  # missing file, or an error inside it
         print("[pipeline] backend.judge_llm.judge_candidate not found: using stub")
     try:

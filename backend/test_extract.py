@@ -72,6 +72,15 @@ def test_sentence_splitter_keeps_et_al_together():
     assert s == ["Lee et al. (2021) found an effect.", "Then Y happened."]
 
 
+def test_sentence_splitter_abbreviations_are_whole_words():
+    # "p." (page) used to match the end of "group." and merge two sentences into one claim.
+    text = "The limited use group showed less loneliness. Both groups felt less anxious (Hunt et al., 2018, p. 5)."
+    assert split_sentences(text) == [
+        "The limited use group showed less loneliness.",
+        "Both groups felt less anxious (Hunt et al., 2018, p. 5).",
+    ]
+
+
 def test_expand_numbers():
     assert expand_numbers("1, 4") == [1, 4]
     assert expand_numbers("2–5") == [2, 3, 4, 5]
