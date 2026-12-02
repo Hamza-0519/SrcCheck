@@ -57,7 +57,12 @@ def parse_reference(raw: str) -> dict:
         head = raw[: quoted.start()]
         out["surnames"] = re.findall(r"(?:[A-Z]\.\s*-?)+\s*([A-Z][A-Za-zÀ-ÿ'’\-]+)", head)
     else:  # APA: Lee, J., & Tan, K. (2021). Title. Journal, 24(3), 1–10.
-        tm = re.search(r"\((?:(?:19|20)\d{2}[a-z]?|n\.d\.)[^)]*\)\.\s*(.+?[.?!])(?:\s|$)", raw)
+        # Title ends at . ? ! followed by a capital/digit (the journal) or the end, but not at an
+        # abbreviation like "U.S." (single capital before the dot): "...among U.S. adolescents..."
+        tm = re.search(
+            r"\((?:(?:19|20)\d{2}[a-z]?|n\.d\.)[^)]*\)\.\s*(.+?(?:[?!]|(?<!\b[A-Z])\.))(?=\s+[A-Z0-9(\[]|\s*$)",
+            raw,
+        )
         if tm:
             out["title"] = tm.group(1).rstrip(".").strip()
         head = raw.split("(")[0]

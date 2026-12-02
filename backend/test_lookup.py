@@ -15,6 +15,18 @@ def test_parse_apa():
     assert p["doi"] == "10.1234/jys.2021.55"
 
 
+def test_parse_apa_title_with_abbreviation():
+    # Real reference (Twenge et al., 2018): title used to be cut at "U.S."
+    ref = ("Twenge, J. M., & Martin, G. N. (2018). Increases in depressive symptoms among U.S. adolescents "
+           "after 2010. Clinical Psychological Science, 6(1), 3–17.")
+    assert parse_reference(ref)["title"] == "Increases in depressive symptoms among U.S. adolescents after 2010"
+
+
+def test_parse_apa_title_without_journal():
+    ref = "Lee, J. (2021). Social media and sleep."
+    assert parse_reference(ref)["title"] == "Social media and sleep"
+
+
 def test_parse_ieee():
     p = parse_reference(IEEE)
     assert p["title"] == "Social media use and adolescent anxiety"
