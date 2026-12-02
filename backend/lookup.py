@@ -162,10 +162,13 @@ def openalex_by_doi(doi: str) -> Optional[Paper]:
     return openalex_to_paper(w) if w else None
 
 
-def openalex_search(query: str, n: int = 5, need_abstract: bool = False) -> list[Paper]:
+def openalex_search(query: str, n: int = 5, need_abstract: bool = False, min_citations: int = 0) -> list[Paper]:
     extra = {"search": query, "per-page": n}
-    if need_abstract:
-        extra["filter"] = "has_abstract:true"
+    filters = (["has_abstract:true"] if need_abstract else []) + (
+        [f"cited_by_count:>{min_citations - 1}"] if min_citations > 0 else []
+    )
+    if filters:
+        extra["filter"] = ",".join(filters)
     data = get_json(OPENALEX, _oa_params(extra))
     return [openalex_to_paper(w) for w in (data or {}).get("results", [])]
 
@@ -175,8 +178,11 @@ def s2_by_doi(doi: str) -> Optional[Paper]:
     return s2_to_paper(p) if p else None
 
 
-def s2_search(query: str, n: int = 5) -> list[Paper]:
-    data = get_json(f"{S2}/search", {"query": query, "limit": n, "fields": S2_FIELDS}, headers=_s2_headers())
+def s2_search(query: str, n: int = 5, min_citations: int = 0) -> list[Paper]:
+    params = {"query": query, "limit": n, "fields": S2_FIELDS}
+    if min_citations > 0:
+        params["minCitationCount"] = min_citations
+    data = get_json(f"{S2}/search", params, headers=_s2_headers())
     return [s2_to_paper(p) for p in (data or {}).get("data", [])]
 
 
@@ -278,16 +284,25 @@ def _finish(raw: str, paper: Paper, conf: float, problems: list[str]) -> PaperMa
     return PaperMatch(reference_raw=raw, matched=True, match_confidence=conf, paper=paper, problems=problems)
 
 
-def search_papers(query: str, n: int = 20) -> list[Paper]:
-    """Candidate papers for the fix feature: OpenAlex + Semantic Scholar, with abstracts, de-duplicated."""
+def search_papers(query: str, n: int = 20, min_citations: Optional[int] = None) -> list[Paper]:
+    """Candidate papers for the fix feature: OpenAlex + Semantic Scholar, with abstracts, de-duplicated.
+
+    Only papers cited at least FIX_MIN_CITATIONS times (default 5): on Day 4 every weak suggestion
+    (a hijacked journal, a newsletter item, brand-new papers in obscure venues) had 0 citations.
+    """
+    if min_citations is None:
+        min_citations = int(os.getenv("FIX_MIN_CITATIONS", "5"))
     seen: set[str] = set()
     out: list[Paper] = []
-    for paper in openalex_search(query, n=n, need_abstract=True) + s2_search(query, n=10):
+    candidates = openalex_search(query, n=n, need_abstract=True, min_citations=min_citations)
+    candidates += s2_search(query, n=10, min_citations=min_citations)
+    for paper in candidates:
         if not paper.abstract:
             continue
-        key = (paper.doi or "").lower() or normalise_name(paper.title)[:80]
-        if key in seen:
+        # Same paper can have 2 DOIs (e.g. a journal's English + Portuguese editions): match titles too
+        doi, title = (paper.doi or "").lower(), normalise_name(paper.title)[:80]
+        if (doi and doi in seen) or title in seen:
             continue
-        seen.add(key)
+        seen.update(k for k in (doi, title) if k)
         out.append(paper)
     return out

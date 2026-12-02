@@ -4,6 +4,11 @@ import pytest
 from backend import pipeline
 
 
+@pytest.fixture(autouse=True)
+def no_pacing(monkeypatch):
+    monkeypatch.setattr(pipeline, "LLM_RPM", 0)  # tests mustn't wait between calls
+
+
 class FakeRateLimit(Exception):
     status_code = 429
 
@@ -43,3 +48,15 @@ def test_rate_limited_gives_up_after_max_retries(monkeypatch):
 
     with pytest.raises(FakeRateLimit):
         pipeline.rate_limited(judge)("claim")
+
+
+def test_pacing_spaces_calls(monkeypatch):
+    waits = []
+    monkeypatch.setattr(pipeline, "LLM_RPM", 30)  # one call every 2 s
+    monkeypatch.setattr(pipeline, "_next_call_at", 0.0)
+    monkeypatch.setattr(pipeline.time, "sleep", lambda s: waits.append(s))
+    clock = iter([100.0, 100.0, 100.0])
+    monkeypatch.setattr(pipeline.time, "monotonic", lambda: next(clock))
+    for _ in range(3):
+        pipeline._wait_for_turn()
+    assert [round(w) for w in waits] == [2, 4]  # 1st call immediately, then 2 s apart

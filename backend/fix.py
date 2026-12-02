@@ -15,7 +15,7 @@ from typing import Callable, Optional
 
 from rapidfuzz import fuzz
 
-from backend.extract import normalise_name, strip_citations
+from backend.extract import NARRATIVE_RE, normalise_name, strip_citations
 from backend.lookup import search_papers
 from backend.retrieve import retrieve_evidence
 from backend.schemas import AlternativeSource, CitedSentence, FixSuggestion, Paper, Verdict
@@ -33,7 +33,10 @@ STOPWORDS = set(
     increase increases increased increasing decrease decreases reduce reduces reduced improve improves improved
     cause causes caused lead leads led show shows showed shown prove proves proved suggest suggests found find
     finds study studies research evidence report reports reported linked link associated association effect effects
-    affect affects significantly significant strongly greatly""".split()
+    affect affects significantly significant strongly greatly
+    according main major key often usually generally however therefore other others one two three four five
+    six seven eight nine ten heavy light short long daily regular lower higher poorer better worse fewer
+    good bad high low get gets got make makes made take takes""".split()
 )
 
 
@@ -41,9 +44,14 @@ def threshold() -> float:
     return float(os.getenv("FIX_CONFIDENCE_THRESHOLD", "0.7"))
 
 
-def build_query(sentence: str, max_terms: int = 6) -> str:
-    """'Social media use increases anxiety among teenagers (Lee, 2021).' -> 'social media use anxiety teenagers'"""
-    words = re.findall(r"[A-Za-z][A-Za-z\-]+", strip_citations(sentence).lower())
+def build_query(sentence: str, max_terms: int = 7) -> str:
+    """'Social media use increases anxiety among teenagers (Lee, 2021).' -> 'social media use anxiety teenagers'
+
+    Narrative citations are removed entirely ('Ahmad (2022) proves...' must not search for 'ahmad'),
+    and terms may contain digits ('covid-19').
+    """
+    text = strip_citations(NARRATIVE_RE.sub("", sentence))
+    words = re.findall(r"[A-Za-z][A-Za-z0-9\-]*[A-Za-z0-9]", text.lower())
     terms: list[str] = []
     for w in words:
         if w not in STOPWORDS and len(w) > 2 and w not in terms:
