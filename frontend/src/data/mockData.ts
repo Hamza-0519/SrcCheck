@@ -1,6 +1,8 @@
 import type { CheckResponse } from "../types/api";
 
-export const SAMPLE_INPUT_TEXT = `Recent studies have examined how digital habits affect student wellbeing. Regular physical exercise is associated with lower stress levels among university students (Tan, 2020). Social media use increases anxiety among teenagers (Lee, 2021). Short daily mindfulness sessions prove that exam anxiety can be completely eliminated (Patel, 2019). Drinking green tea twice a day doubles memory retention during revision weeks (Chen, 2022). Peer-led study groups improve long-term retention in introductory programming courses (Gomez, 2018).
+export const SAMPLE_INPUT_TEXT = `Recent studies have examined how daily routines and digital habits affect student wellbeing. Regular physical exercise is associated with lower stress levels among university students (Tan, 2020). By contrast, screen habits are often blamed for declining mental health, and researchers frequently claim that social media use increases anxiety among teenagers (Lee, 2021). Short daily mindfulness sessions prove that exam anxiety can be completely eliminated (Patel, 2019).
+
+Alongside wellbeing interventions, students also rely on nutrition and peer learning strategies during exam periods. Drinking green tea twice a day doubles memory retention during revision weeks (Chen, 2022). In technical degrees, peer-led study groups improve long-term retention in introductory programming courses (Gomez, 2018).
 
 References
 Tan, S. (2020). Physical activity and perceived stress in undergraduates. Journal of Campus Health, 18(2), 45-59.
@@ -47,7 +49,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
           openalex_id: "W200000001",
           venue: "Journal of Campus Health",
           abstract:
-            "Across 410 undergraduate students, higher weekly physical activity was significantly associated with lower perceived stress scores.",
+            "Across 410 undergraduate students, higher weekly physical activity was significantly associated with lower perceived stress scores. The effect persisted after controlling for sleep duration and exam workload.",
           open_access_url: "https://example.org/tan-2020.pdf",
           full_text_available: true,
         },
@@ -61,6 +63,11 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
             score: 0.89,
             source: "abstract",
           },
+          {
+            text: "The effect persisted after controlling for sleep duration and exam workload.",
+            score: 0.64,
+            source: "full_text",
+          },
         ],
       },
       verdict: {
@@ -70,7 +77,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         evidence_quote:
           "Across 410 undergraduate students, higher weekly physical activity was significantly associated with lower perceived stress scores.",
         explanation:
-          "The study directly supports an association between regular physical exercise and lower stress in university students.",
+          "The study directly supports an association between regular physical exercise and lower stress in university students, and your wording ('is associated with') matches the study's correlational design.",
         reworded_sentence: null,
         judge: "llm",
       },
@@ -95,7 +102,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
       cited_sentence: {
         sentence_id: "s2",
         sentence:
-          "Social media use increases anxiety among teenagers (Lee, 2021).",
+          "By contrast, screen habits are often blamed for declining mental health, and researchers frequently claim that social media use increases anxiety among teenagers (Lee, 2021).",
         citation_marker: "(Lee, 2021)",
         reference_raw:
           "Lee, J. (2021). Social media use and adolescent anxiety. Journal of Youth Studies, 24(3), 101-118.",
@@ -114,7 +121,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
           openalex_id: "W200000002",
           venue: "Journal of Youth Studies",
           abstract:
-            "We surveyed 200 secondary school students over six months. No significant association was found between daily use and anxiety scores.",
+            "We surveyed 200 secondary school students over six months. No significant association was found between daily use and anxiety scores. Future work should separate active messaging from passive scrolling.",
           open_access_url: null,
           full_text_available: false,
         },
@@ -133,6 +140,11 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
             score: 0.56,
             source: "abstract",
           },
+          {
+            text: "Future work should separate active messaging from passive scrolling.",
+            score: 0.44,
+            source: "abstract",
+          },
         ],
       },
       verdict: {
@@ -142,7 +154,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         evidence_quote:
           "No significant association was found between daily use and anxiety scores.",
         explanation:
-          "The paper found no significant link between daily social media use and anxiety, which contradicts your claim that it increases anxiety.",
+          "Lee (2021) found no significant link between daily social media use and anxiety scores, so citing it to claim that social media increases anxiety misrepresents the study.",
         reworded_sentence:
           "Lee (2021) found no significant association between daily social media use and anxiety scores among teenagers.",
         judge: "llm",
@@ -210,7 +222,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
           openalex_id: "W200000003",
           venue: "Mindful Education",
           abstract:
-            "In a small pilot of 48 undergraduates, 10-minute daily mindfulness sessions suggested a modest reduction in self-reported test stress.",
+            "In a small pilot of 48 undergraduates, 10-minute daily mindfulness sessions suggested a modest reduction in self-reported test stress. Larger controlled trials are needed before drawing causal conclusions.",
           open_access_url: null,
           full_text_available: false,
         },
@@ -224,6 +236,11 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
             score: 0.87,
             source: "abstract",
           },
+          {
+            text: "Larger controlled trials are needed before drawing causal conclusions.",
+            score: 0.62,
+            source: "abstract",
+          },
         ],
       },
       verdict: {
@@ -233,7 +250,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         evidence_quote:
           "In a small pilot of 48 undergraduates, 10-minute daily mindfulness sessions suggested a modest reduction in self-reported test stress.",
         explanation:
-          "Your sentence says 'prove' and 'completely eliminated', but the paper only found a modest reduction in a small pilot of 48 students.",
+          "Your sentence says 'prove' and 'completely eliminated', but the paper only found a modest reduction in a small pilot of 48 students. Try softer phrasing like 'suggests a modest reduction'.",
         reworded_sentence:
           "A small pilot study suggests that brief daily mindfulness sessions may modestly reduce self-reported exam stress among undergraduates (Patel, 2019).",
         judge: "llm",
@@ -286,7 +303,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         citation_marker: "(Chen, 2022)",
         reference_raw:
           "Chen, W. (2022). Dietary habits and sleep quality among East Asian university students. Nutrition & Sleep, 9(4), 210-224.",
-        paragraph_index: 0,
+        paragraph_index: 1,
       },
       paper_match: {
         reference_raw:
@@ -297,12 +314,12 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
           title:
             "Dietary habits and sleep quality among East Asian university students",
           authors: ["W. Chen"],
-          year: 2022,
-          doi: "10.1000/ns.2022.210",
+          year: 2021,
+          doi: "10.1000/ns.2021.210",
           openalex_id: "W200000004",
           venue: "Nutrition & Sleep",
           abstract:
-            "Late-night caffeine intake was associated with shorter sleep duration and poorer sleep efficiency among university students.",
+            "Late-night caffeine intake was associated with shorter sleep duration and poorer sleep efficiency among university students. No cognitive or memory testing was conducted.",
           open_access_url: null,
           full_text_available: false,
         },
@@ -316,6 +333,11 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
             score: 0.42,
             source: "abstract",
           },
+          {
+            text: "No cognitive or memory testing was conducted.",
+            score: 0.39,
+            source: "abstract",
+          },
         ],
       },
       verdict: {
@@ -325,9 +347,9 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         evidence_quote:
           "Late-night caffeine intake was associated with shorter sleep duration and poorer sleep efficiency among university students.",
         explanation:
-          "The cited paper examines caffeine and sleep quality and does not mention green tea or memory retention.",
+          "The cited paper examines caffeine and sleep quality and does not mention green tea or memory retention. Also note the published year in the database is 2021 rather than 2022.",
         reworded_sentence:
-          "Chen (2022) reports that late-night caffeine intake is associated with shorter sleep duration among university students.",
+          "Chen (2021) reports that late-night caffeine intake is associated with shorter sleep duration among university students.",
         judge: "llm",
       },
       verdict_nli: {
@@ -338,7 +360,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
           "Late-night caffeine intake was associated with shorter sleep duration and poorer sleep efficiency among university students.",
         explanation: "Evidence does not address the claim.",
         reworded_sentence:
-          "Chen (2022) reports that late-night caffeine intake is associated with shorter sleep duration among university students.",
+          "Chen (2021) reports that late-night caffeine intake is associated with shorter sleep duration among university students.",
         judge: "nli",
       },
       fix: {
@@ -352,11 +374,11 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
       cited_sentence: {
         sentence_id: "s5",
         sentence:
-          "Peer-led study groups improve long-term retention in introductory programming courses (Gomez, 2018).",
+          "In technical degrees, peer-led study groups improve long-term retention in introductory programming courses (Gomez, 2018).",
         citation_marker: "(Gomez, 2018)",
         reference_raw:
           "Gomez, M. (2018). Collaborative learning in computer science education. CS Education Review, 14(2), 77-92.",
-        paragraph_index: 0,
+        paragraph_index: 1,
       },
       paper_match: {
         reference_raw:
@@ -394,7 +416,7 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         evidence_quote:
           "This article reviews collaborative learning approaches across undergraduate computer science curricula.",
         explanation:
-          "Only a brief overview abstract is available, so there is not enough detail to verify whether long-term retention improved.",
+          "Only a one-sentence overview abstract is publicly available for this paywalled article, so we cannot verify whether long-term retention improved.",
         reworded_sentence: null,
         judge: "llm",
       },

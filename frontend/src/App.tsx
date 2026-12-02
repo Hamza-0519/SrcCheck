@@ -1,22 +1,25 @@
-import { useState } from "react";
-import { AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertCircle, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import {
   DEFAULT_BACKEND_URL,
   DEFAULT_USE_MOCK,
   checkFile,
   checkText,
 } from "./api/client";
+import { DetailPanel } from "./components/DetailPanel";
+import { DocumentView } from "./components/DocumentView";
 import { Header } from "./components/Header";
 import { InputPanel, type InputTab } from "./components/InputPanel";
 import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
-import { VERDICT_META } from "./utils/verdictMeta";
+import { isFlaggedResult } from "./utils/verdictMeta";
 import type { CheckResponse, JudgeMode } from "./types/api";
 
 const LOADING_STEPS = [
   "Extracting cited sentences…",
-  "Looking up papers…",
+  "Looking up papers in OpenAlex…",
+  "Retrieving evidence passages…",
   "Judging claims against evidence…",
-  "Searching for better sources…",
+  "Searching for verified fixes…",
 ];
 
 export default function App() {
@@ -36,8 +39,10 @@ export default function App() {
   const [loadingStep, setLoadingStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<CheckResponse | null>(null);
+  const [checkedText, setCheckedText] = useState("");
   const [sourceLabel, setSourceLabel] = useState("");
   const [activeFilter, setActiveFilter] = useState<VerdictFilter>("ALL");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   async function handleRunCheck() {
     setLoading(true);
@@ -49,7 +54,7 @@ export default function App() {
     const timer = window.setInterval(() => {
       stepIndex = Math.min(stepIndex + 1, LOADING_STEPS.length - 1);
       setLoadingStep(LOADING_STEPS[stepIndex]);
-    }, 1200);
+    }, 1100);
 
     try {
       const config = { useMock, backendUrl };
@@ -59,8 +64,14 @@ export default function App() {
           : await checkText({ text, judge, find_fixes: findFixes }, config);
 
       setResponse(outcome.data);
+      setCheckedText(activeTab === "paste" ? text : "");
       setSourceLabel(outcome.source);
       setInputCollapsed(true);
+
+      // Auto-select the first flagged citation (or first citation overall)
+      const firstFlagged = outcome.data.results.find((r) => isFlaggedResult(r));
+      const initial = firstFlagged ?? outcome.data.results[0] ?? null;
+      setSelectedId(initial ? initial.cited_sentence.sentence_id : null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -74,13 +85,49 @@ export default function App() {
     }
   }
 
-  const filteredResults =
-    response?.results.filter((item) =>
-      activeFilter === "ALL" ? true : item.verdict.label === activeFilter
-    ) ?? [];
+  function handleFilterChange(nextFilter: VerdictFilter) {
+    setActiveFilter(nextFilter);
+    if (!response) return;
+    if (nextFilter === "ALL") return;
+
+    const currentMatches = response.results.some(
+      (r) =>
+        r.cited_sentence.sentence_id === selectedId &&
+        r.verdict.label === nextFilter
+    );
+    if (!currentMatches) {
+      const firstMatch = response.results.find(
+        (r) => r.verdict.label === nextFilter
+      );
+      if (firstMatch) {
+        setSelectedId(firstMatch.cited_sentence.sentence_id);
+      }
+    }
+  }
+
+  const results = response?.results ?? [];
+
+  const selectedIndex = useMemo(() => {
+    if (!selectedId) return -1;
+    return results.findIndex((r) => r.cited_sentence.sentence_id === selectedId);
+  }, [results, selectedId]);
+
+  const selectedItem = selectedIndex >= 0 ? results[selectedIndex] : null;
+
+  function handlePrevCitation() {
+    if (selectedIndex > 0) {
+      setSelectedId(results[selectedIndex - 1].cited_sentence.sentence_id);
+    }
+  }
+
+  function handleNextCitation() {
+    if (selectedIndex >= 0 && selectedIndex < results.length - 1) {
+      setSelectedId(results[selectedIndex + 1].cited_sentence.sentence_id);
+    }
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#171614]">
+    <div className="min-h-screen flex flex-col text-[#171614]">
       <Header
         useMock={useMock}
         onUseMockChange={setUseMock}
@@ -88,32 +135,77 @@ export default function App() {
         onBackendUrlChange={setBackendUrl}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8 space-y-6">
-        {/* Editorial Intro (shown before results so workspace stays uncluttered) */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-6 space-y-6">
+        {/* Editorial Hero + Live Specimen Preview (shown before first run) */}
         {!response && (
-          <div className="max-w-2xl pt-2 pb-1">
-            <h1 className="font-serif text-3xl font-medium tracking-tight text-[#171614] sm:text-4xl">
-              Check if your cited sources actually back your claims.
-            </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-stone-600 sm:text-base">
-              Paste your draft or upload a document. We match each citation to the real
-              paper, quote the relevant evidence, explain mismatches, and suggest honest
-              rewords or verified supporting papers.
-            </p>
+          <div className="grid gap-6 pt-2 pb-1 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-stone-300/80 bg-white/90 px-3 py-1 text-[11px] font-medium text-stone-600 shadow-2xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                Verify claims against real papers · Coaching, not policing
+              </div>
+
+              <h1 className="mt-3.5 font-serif text-3xl font-medium leading-[1.15] tracking-tight text-[#171614] sm:text-[40px]">
+                Check if your cited sources actually say what you claim.
+              </h1>
+
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-stone-600 sm:text-[15px]">
+                Paste an assignment or upload a draft. We match every citation to its
+                published paper, quote the exact evidence, explain overstatements or
+                contradictions, and help you fix weak citations honestly.
+              </p>
+            </div>
+
+            {/* Annotated Editorial Specimen */}
+            <div className="lg:col-span-5">
+              <div className="paper-card rounded-xl p-4 text-xs">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                  <span>How it works</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-red-800 border border-red-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-600" />
+                    Contradicts
+                  </span>
+                </div>
+
+                <p className="mt-2.5 font-serif text-[14.5px] leading-relaxed text-[#171614]">
+                  “
+                  <span className="rounded bg-red-100/80 px-1 py-0.5 border-b-2 border-red-500">
+                    Social media use increases anxiety among teenagers (Lee, 2021).
+                  </span>
+                  ”
+                </p>
+
+                <div className="mt-3 flex items-start gap-2 rounded-lg bg-[#FAF9F6] border border-stone-200/80 px-3 py-2 text-[11.5px] text-stone-600">
+                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    Lee (2021) found <em>no significant link</em>. Get an honest{" "}
+                    <strong className="text-[#171614]">reword</strong> or a verified{" "}
+                    <strong className="text-[#171614]">2022 paper</strong> that supports
+                    your sentence.
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
         {/* Input Section (collapsible once results exist) */}
         {response && inputCollapsed ? (
-          <div className="flex items-center justify-between rounded-xl border border-stone-200/90 bg-white px-5 py-3">
-            <div className="text-xs text-stone-600">
-              Checking{" "}
-              <span className="font-medium text-[#171614]">
-                {activeTab === "upload" && file ? file.name : "pasted assignment"}
-              </span>{" "}
-              · Judge:{" "}
-              <span className="font-mono font-medium uppercase text-[#171614]">
-                {judge}
+          <div className="paper-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
+              <span className="h-2 w-2 rounded-full bg-emerald-600" />
+              <span>
+                Reviewing{" "}
+                <span className="font-medium text-[#171614]">
+                  {activeTab === "upload" && file ? file.name : "pasted draft"}
+                </span>
+              </span>
+              <span className="text-stone-300">·</span>
+              <span>
+                Judge:{" "}
+                <span className="font-mono font-medium uppercase text-[#171614]">
+                  {judge}
+                </span>
               </span>
             </div>
             <button
@@ -121,7 +213,7 @@ export default function App() {
               onClick={() => setInputCollapsed(false)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#171614] hover:bg-stone-100 cursor-pointer"
             >
-              <span>Edit input</span>
+              <span>Edit assignment</span>
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -134,7 +226,7 @@ export default function App() {
                   onClick={() => setInputCollapsed(true)}
                   className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#171614] cursor-pointer"
                 >
-                  <span>Collapse editor</span>
+                  <span>Back to results</span>
                   <ChevronUp className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -168,69 +260,43 @@ export default function App() {
           </div>
         )}
 
-        {/* Results: Summary Bar + Compact Preview List (Part 3 expands this into Document View + Detail Panel) */}
+        {/* Results Workspace: Summary Bar + Split-Screen Document View & Detail Inspector */}
         {response && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <SummaryBar
               summary={response.summary}
               activeFilter={activeFilter}
-              onFilterChange={setActiveFilter}
+              onFilterChange={handleFilterChange}
               sourceLabel={sourceLabel}
             />
 
-            <section className="rounded-xl border border-stone-200/90 bg-white">
-              <div className="flex items-center justify-between border-b border-stone-200/80 px-5 py-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-                  Cited sentences ({filteredResults.length})
-                </h3>
-                <span className="text-[11px] text-stone-400">
-                  Document view &amp; detail panel coming in Part 3
-                </span>
+            <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+              <div className="lg:col-span-7">
+                <DocumentView
+                  rawText={checkedText}
+                  results={results}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  activeFilter={activeFilter}
+                />
               </div>
 
-              {filteredResults.length === 0 ? (
-                <div className="px-5 py-10 text-center text-sm text-stone-500">
-                  No citations match this verdict filter.
-                </div>
-              ) : (
-                <ul className="divide-y divide-stone-100">
-                  {filteredResults.map((item) => {
-                    const meta = VERDICT_META[item.verdict.label];
-                    return (
-                      <li
-                        key={item.cited_sentence.sentence_id}
-                        className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start sm:justify-between"
-                      >
-                        <div className="space-y-1">
-                          <p className="text-sm leading-relaxed text-[#171614]">
-                            {item.cited_sentence.sentence}
-                          </p>
-                          <p className="text-xs text-stone-500">
-                            {item.paper_match.paper?.title ?? "Source not matched"}
-                            {item.paper_match.paper?.year
-                              ? ` (${item.paper_match.paper.year})`
-                              : ""}
-                          </p>
-                        </div>
-
-                        <span
-                          className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border px-2.5 py-1 text-[11px] font-medium ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${meta.dotColor}`} />
-                          {meta.shortTitle}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+              <div className="lg:col-span-5">
+                <DetailPanel
+                  item={selectedItem}
+                  currentIndex={selectedIndex}
+                  totalCount={results.length}
+                  onPrev={handlePrevCitation}
+                  onNext={handleNextCitation}
+                />
+              </div>
+            </div>
           </div>
         )}
       </main>
 
       {/* Ethics & Accuracy Disclaimer */}
-      <footer className="border-t border-stone-200/80 bg-[#FAF9F6] py-5">
+      <footer className="border-t border-stone-200/80 bg-[#FAF9F6]/90 py-5">
         <div className="mx-auto max-w-6xl px-6 text-center text-xs text-stone-500">
           This tool helps you check citations. It can make mistakes; always read the
           source yourself before citing it.
