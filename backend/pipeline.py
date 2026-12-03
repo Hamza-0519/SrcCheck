@@ -9,16 +9,20 @@ Yanfei's judge functions are imported if they exist; otherwise safe stubs are us
 from __future__ import annotations
 
 import functools
+import hashlib
+import json
 import os
 import random
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import Callable, Optional
 
 from backend.extract import extract_cited_sentences
 from backend.fix import find_fixes as _find_fixes
+from backend.http_cache import cache_get, cache_set
 from backend.lookup import lookup_paper
 from backend.retrieve import retrieve_evidence
 from backend.schemas import (
@@ -106,6 +110,40 @@ def _stub_candidate_judge(sentence: str, evidence: list[dict]) -> dict:
     return {"label": "NOT_MENTIONED", "confidence": 0.0}
 
 
+# --------------------------------------------------------------------------- #
+# Judge cache: same inputs + same model + same judge code -> same answer, no LLM call.
+# Makes demos fast and repeatable (warm it with `python -m backend.warm_cache`).
+# --------------------------------------------------------------------------- #
+LLM_CACHE = os.getenv("LLM_CACHE", "1") != "0"
+_JUDGE_FILE = Path(__file__).resolve().parent / "judge_llm.py"
+
+
+def _judge_fingerprint() -> str:
+    """Changes whenever judge_llm.py or the model changes, so old cached answers stop matching."""
+    code = _JUDGE_FILE.read_bytes() if _JUDGE_FILE.exists() else b""
+    return hashlib.sha256(code + os.getenv("LLM_MODEL", "").encode()).hexdigest()[:16]
+
+
+def _plain(x):
+    return x.model_dump() if hasattr(x, "model_dump") else x
+
+
+def cached_judge(name: str, fn: Callable) -> Callable:
+    @functools.wraps(fn)
+    def wrapper(*args):
+        if not LLM_CACHE:
+            return fn(*args)
+        raw = json.dumps([name, _judge_fingerprint(), [_plain(a) for a in args]], sort_keys=True, default=str)
+        key = "judge:" + hashlib.sha256(raw.encode()).hexdigest()
+        hit = cache_get(key)
+        if hit is not None:
+            return Verdict(**hit) if name == "llm" else hit
+        result = fn(*args)  # errors are raised, never cached
+        cache_set(key, _plain(result))
+        return result
+    return wrapper
+
+
 def load_judges() -> dict[str, Callable]:
     judges: dict[str, Callable] = {
         "llm": _stub_judge("llm"),
@@ -115,12 +153,12 @@ def load_judges() -> dict[str, Callable]:
     }
     try:
         from backend.judge_llm import judge_llm
-        judges["llm"] = rate_limited(judge_llm)
+        judges["llm"] = cached_judge("llm", rate_limited(judge_llm))
     except Exception:  # missing file, or an error inside it
         print("[pipeline] backend.judge_llm.judge_llm not found: using stub")
     try:
         from backend.judge_llm import judge_candidate
-        judges["candidate_llm"] = rate_limited(judge_candidate)
+        judges["candidate_llm"] = cached_judge("candidate_llm", rate_limited(judge_candidate))
     except Exception:  # missing file, or an error inside it
         print("[pipeline] backend.judge_llm.judge_candidate not found: using stub")
     try:

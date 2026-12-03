@@ -131,3 +131,21 @@ def test_scanned_pdf_gives_clear_error():
     w.write(buf)
     with pytest.raises(ValueError, match="scanned"):
         read_upload(buf.getvalue(), "essay.pdf")
+
+
+def test_group_author_acronym_links_to_full_name():
+    text = (
+        "Most adults need more physical activity (WHO, 2020). Students over-cite secondary sources (APA, 2019).\n\n"
+        "References\n\n"
+        "American Psychological Association. (2019). Publication manual of the American Psychological "
+        "Association (7th ed.).\n\n"
+        "World Health Organization. (2020). WHO guidelines on physical activity and sedentary behaviour.\n"
+    )
+    linked = {c.citation_marker: c.reference_raw for c in extract_cited_sentences(text)}
+    assert linked["(WHO, 2020)"].startswith("World Health Organization")
+    assert linked["(APA, 2019)"].startswith("American Psychological Association")
+
+
+def test_acronym_needs_matching_year():
+    text = "Activity matters (WHO, 2015).\n\nReferences\n\nWorld Health Organization. (2020). Guidelines.\n"
+    assert extract_cited_sentences(text)[0].reference_raw is None

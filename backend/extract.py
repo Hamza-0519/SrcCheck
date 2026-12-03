@@ -235,7 +235,20 @@ def link_marker(marker: Marker, refs: list[RefEntry]) -> Optional[str]:
     any_year = [r for r in refs if surname_score(r) >= 95]
     if len(any_year) == 1:
         return any_year[0].raw
+
+    # Group author cited by acronym: "(WHO, 2021)" -> "World Health Organization. (2021)..."
+    acronym = (marker.surname or "").strip()
+    if re.fullmatch(r"[A-Z]{2,8}", acronym):
+        same = [r for r in refs if year_ok(r) and r.surnames and _initials(r.surnames[0]) == acronym]
+        if len(same) == 1:
+            return same[0].raw
     return None
+
+
+def _initials(org_name: str) -> str:
+    """'World Health Organization' -> 'WHO'; 'American Psychological Association' -> 'APA'."""
+    small = {"of", "and", "for", "the", "on", "in", "&"}
+    return "".join(w[0].upper() for w in re.split(r"[\s\-]+", org_name) if w and w.lower() not in small)
 
 
 # --------------------------------------------------------------------------- #
