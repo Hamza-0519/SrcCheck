@@ -15,6 +15,7 @@ from typing import Optional
 from dotenv import load_dotenv
 from rapidfuzz import fuzz
 
+from backend import fulltext
 from backend.extract import normalise_name
 from backend.http_cache import get_json
 from backend.schemas import Paper, PaperMatch
@@ -98,7 +99,7 @@ def openalex_to_paper(w: dict) -> Paper:
         venue=(loc.get("source") or {}).get("display_name"),
         abstract=rebuild_abstract(w.get("abstract_inverted_index")),
         open_access_url=oa.get("oa_url") or best.get("pdf_url") or best.get("landing_page_url"),
-        full_text_available=False,  # stretch goal: download + parse the PDF
+        full_text_available=False,  # set by _finish() when backend/fulltext.py gets the PDF
     )
 
 
@@ -281,6 +282,9 @@ def _finish(raw: str, paper: Paper, conf: float, problems: list[str]) -> PaperMa
                 break
     if not paper.abstract:
         problems = problems + ["no_abstract"]
+    # Open-access full text (cached; never raises). retrieve.py reads it again from the cache.
+    if os.getenv("FULL_TEXT", "1") != "0" and fulltext.fetch_full_text(paper.model_dump()):
+        paper.full_text_available = True
     return PaperMatch(reference_raw=raw, matched=True, match_confidence=conf, paper=paper, problems=problems)
 
 
