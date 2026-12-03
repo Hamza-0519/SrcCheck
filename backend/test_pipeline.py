@@ -126,3 +126,42 @@ def test_judge_cache_invalidated_when_model_changes(temp_cache, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "model-b")
     cached("claim", [])
     assert len(calls) == 2
+
+
+
+def test_breaker_stops_llm_calls_after_persistent_429(monkeypatch):
+    calls = []
+
+    def always_429(*a):
+        calls.append(1)
+        raise RuntimeError("Error code: 429")
+
+    monkeypatch.setattr(pipeline, "LLM_RPM", 0)
+    monkeypatch.setattr(pipeline, "LLM_RATE_LIMIT_RETRIES", 1)
+    monkeypatch.setattr(pipeline, "_quota_out_until", 0.0)
+    monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
+    judge = pipeline.rate_limited(always_429)
+    with pytest.raises(RuntimeError):
+        judge("x")
+    assert len(calls) == 2 and pipeline.llm_quota_exhausted()
+    with pytest.raises(pipeline.LLMQuotaExhausted):
+        judge("y")
+    assert len(calls) == 2  # no new API call while the breaker is open
+
+
+def test_get_json_remembers_a_url_that_keeps_failing(monkeypatch, tmp_path):
+    from backend import http_cache
+
+    calls = []
+
+    class Resp:
+        status_code = 429
+
+    monkeypatch.setattr(http_cache, "CACHE_PATH", tmp_path / "cache.sqlite")
+    monkeypatch.setattr(http_cache, "_failed", {})
+    monkeypatch.setattr(http_cache.time, "sleep", lambda s: None)
+    monkeypatch.setattr(http_cache.requests, "get", lambda *a, **k: calls.append(1) or Resp())
+    assert http_cache.get_json("https://api.example.org/search", {"q": "x"}) is None
+    assert len(calls) == 3
+    assert http_cache.get_json("https://api.example.org/search", {"q": "x"}) is None
+    assert len(calls) == 3  # skipped: failed recently
