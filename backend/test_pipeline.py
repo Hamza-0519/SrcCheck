@@ -60,3 +60,69 @@ def test_pacing_spaces_calls(monkeypatch):
     for _ in range(3):
         pipeline._wait_for_turn()
     assert [round(w) for w in waits] == [2, 4]  # 1st call immediately, then 2 s apart
+
+
+@pytest.fixture
+def temp_cache(monkeypatch, tmp_path):
+    from backend import http_cache
+    monkeypatch.setattr(http_cache, "CACHE_PATH", tmp_path / "cache.sqlite")
+    monkeypatch.setattr(pipeline, "LLM_CACHE", True)
+
+
+def test_judge_cache_reuses_answer(temp_cache):
+    calls = []
+
+    def judge(sentence, evidence):
+        calls.append(sentence)
+        return {"label": "SUPPORTS", "confidence": 0.9}
+
+    cached = pipeline.cached_judge("candidate_llm", judge)
+    ev = [{"text": "x", "score": 1.0, "source": "abstract"}]
+    assert cached("claim", ev) == cached("claim", ev) == {"label": "SUPPORTS", "confidence": 0.9}
+    assert len(calls) == 1                     # 2nd call came from the cache
+    cached("another claim", ev)
+    assert len(calls) == 2                     # different input -> real call
+
+
+def test_judge_cache_never_stores_errors(temp_cache):
+    calls = []
+
+    def judge(sentence, evidence):
+        calls.append(sentence)
+        raise RuntimeError("Error code: 503")
+
+    cached = pipeline.cached_judge("candidate_llm", judge)
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            cached("claim", [])
+    assert len(calls) == 2
+
+
+def test_judge_cache_returns_verdict_objects(temp_cache):
+    from backend.schemas import CitedSentence, EvidenceSet, Verdict
+
+    def judge(cited, evidence):
+        return Verdict(sentence_id=cited.sentence_id, label="OVERSTATES", confidence=0.8,
+                       evidence_quote="q", explanation="e", judge="llm")
+
+    cached = pipeline.cached_judge("llm", judge)
+    cited = CitedSentence(sentence_id="s1", sentence="S", citation_marker="(A, 2020)", paragraph_index=0)
+    ev = EvidenceSet(sentence_id="s1", evidence=[])
+    cached(cited, ev)
+    again = cached(cited, ev)
+    assert isinstance(again, Verdict) and again.label == "OVERSTATES"
+
+
+def test_judge_cache_invalidated_when_model_changes(temp_cache, monkeypatch):
+    calls = []
+
+    def judge(sentence, evidence):
+        calls.append(1)
+        return {"label": "SUPPORTS", "confidence": 0.9}
+
+    cached = pipeline.cached_judge("candidate_llm", judge)
+    monkeypatch.setenv("LLM_MODEL", "model-a")
+    cached("claim", [])
+    monkeypatch.setenv("LLM_MODEL", "model-b")
+    cached("claim", [])
+    assert len(calls) == 2
