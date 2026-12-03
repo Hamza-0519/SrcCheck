@@ -62,7 +62,7 @@ export interface Verdict {
   sentence_id: string;
   label: VerdictLabel;
   confidence: number;
-  evidence_quote: string;
+  evidence_quote: string | null;
   explanation: string;
   reworded_sentence: string | null;
   judge: JudgeSource;
@@ -80,7 +80,7 @@ export interface AlternativeSource {
 export interface FixSuggestion {
   sentence_id: string;
   status: FixStatus;
-  search_query: string;
+  search_query: string | null;
   alternative_sources: AlternativeSource[];
 }
 
@@ -102,7 +102,8 @@ export interface CheckResultItem {
   verdict: Verdict;
   /** Optional secondary verdict when judge === "both" (Compare Mode) */
   verdict_nli?: Verdict | null;
-  fix: FixSuggestion;
+  /** Null when find_fixes=false and the citation is flagged (load via POST /fix) */
+  fix: FixSuggestion | null;
 }
 
 export interface CheckResponse {

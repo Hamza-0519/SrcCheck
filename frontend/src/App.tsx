@@ -166,7 +166,7 @@ export default function App() {
             : r
         );
         const fixesFound = updatedResults.filter(
-          (r) => r.fix.status === "found"
+          (r) => r.fix?.status === "found"
         ).length;
         return {
           ...prev,
@@ -324,6 +324,7 @@ export default function App() {
               </div>
             )}
             <InputPanel
+              useMock={useMock}
               text={text}
               onTextChange={setText}
               file={file}
@@ -343,12 +344,34 @@ export default function App() {
 
         {/* Friendly Error Banner */}
         {error && (
-          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3.5 text-sm text-red-900">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-            <div>
-              <p className="font-medium">Could not complete citation check</p>
-              <p className="mt-0.5 text-xs text-red-800/90">{error}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3.5 text-sm text-red-900">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <div>
+                <p className="font-medium">Could not complete citation check</p>
+                <p className="mt-0.5 text-xs text-red-800/90">{error}</p>
+                {!useMock && (
+                  <p className="mt-1 text-[11px] text-red-800/75">
+                    Make sure FastAPI is running at{" "}
+                    <code className="font-mono">{backendUrl}</code> (
+                    <code className="font-mono">uvicorn backend.api:app --reload</code>
+                    ), or switch to Mock Mode.
+                  </p>
+                )}
+              </div>
             </div>
+            {!useMock && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUseMock(true);
+                  setError(null);
+                }}
+                className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 hover:bg-red-50 cursor-pointer"
+              >
+                Switch to Mock Mode
+              </button>
+            )}
           </div>
         )}
 

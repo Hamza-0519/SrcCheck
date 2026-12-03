@@ -11,11 +11,12 @@ import {
   Zap,
 } from "lucide-react";
 import type { JudgeMode } from "../types/api";
-import { SAMPLE_INPUT_TEXT } from "../data/mockData";
+import { REAL_SAMPLE_INPUT_TEXT, SAMPLE_INPUT_TEXT } from "../data/mockData";
 
 export type InputTab = "paste" | "upload";
 
 interface InputPanelProps {
+  useMock: boolean;
   text: string;
   onTextChange: (next: string) => void;
   file: File | null;
@@ -64,6 +65,7 @@ function formatBytes(bytes: number): string {
 }
 
 export function InputPanel({
+  useMock,
   text,
   onTextChange,
   file,
@@ -160,7 +162,11 @@ export function InputPanel({
               ) : (
                 <button
                   type="button"
-                  onClick={() => onTextChange(SAMPLE_INPUT_TEXT)}
+                  onClick={() =>
+                    onTextChange(
+                      useMock ? SAMPLE_INPUT_TEXT : REAL_SAMPLE_INPUT_TEXT
+                    )
+                  }
                   className="inline-flex items-center gap-1 font-medium text-amber-800 underline-offset-2 hover:underline cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />

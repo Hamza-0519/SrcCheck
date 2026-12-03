@@ -9,7 +9,7 @@ import type {
 } from "../types/api";
 
 export const DEFAULT_USE_MOCK =
-  (import.meta.env.VITE_USE_MOCK ?? "true").toLowerCase() === "true";
+  (import.meta.env.VITE_USE_MOCK ?? "false").toLowerCase() === "true";
 
 export const DEFAULT_BACKEND_URL = (
   import.meta.env.VITE_BACKEND_URL ?? "http://localhost:8000"
@@ -21,6 +21,19 @@ export interface ApiClientConfig {
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function parseErrorMessage(res: Response): Promise<string> {
+  const raw = await res.text();
+  try {
+    const parsed = JSON.parse(raw) as { detail?: string };
+    if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+      return parsed.detail;
+    }
+  } catch {
+    // Fallback to raw text
+  }
+  return raw || `Backend returned HTTP ${res.status}`;
+}
 
 export async function checkHealth(backendUrl: string): Promise<boolean> {
   try {
@@ -59,15 +72,24 @@ function buildMockCheckResponse(
 
   if (!findFixes) {
     cloned.summary.fixes_found = 0;
-    cloned.results = cloned.results.map((item) => ({
-      ...item,
-      fix: {
-        sentence_id: item.cited_sentence.sentence_id,
-        status: "skipped",
-        search_query: "",
-        alternative_sources: [],
-      },
-    }));
+    cloned.results = cloned.results.map((item) => {
+      const flagged =
+        !item.paper_match.matched ||
+        item.verdict.label === "CONTRADICTS" ||
+        item.verdict.label === "OVERSTATES" ||
+        item.verdict.label === "NOT_MENTIONED";
+      return {
+        ...item,
+        fix: flagged
+          ? null
+          : {
+              sentence_id: item.cited_sentence.sentence_id,
+              status: "skipped",
+              search_query: null,
+              alternative_sources: [],
+            },
+      };
+    });
   }
   return cloned;
 }
@@ -92,7 +114,7 @@ export async function checkText(
   });
 
   if (!res.ok) {
-    throw new Error(`Backend returned ${res.status}: ${await res.text()}`);
+    throw new Error(await parseErrorMessage(res));
   }
 
   const data = (await res.json()) as CheckResponse;
@@ -125,7 +147,7 @@ export async function checkFile(
   });
 
   if (!res.ok) {
-    throw new Error(`Backend returned ${res.status}: ${await res.text()}`);
+    throw new Error(await parseErrorMessage(res));
   }
 
   const data = (await res.json()) as CheckResponse;
@@ -146,7 +168,7 @@ export async function requestFix(
       match?.fix ?? {
         sentence_id: citedSentence.sentence_id,
         status: "none_found",
-        search_query: "",
+        search_query: null,
         alternative_sources: [],
       }
     );
@@ -163,7 +185,7 @@ export async function requestFix(
   });
 
   if (!res.ok) {
-    throw new Error(`Fix request failed (${res.status}): ${await res.text()}`);
+    throw new Error(await parseErrorMessage(res));
   }
 
   return (await res.json()) as FixSuggestion;
