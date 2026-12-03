@@ -110,3 +110,43 @@ class CheckRequest(BaseModel):
 class FixRequest(BaseModel):
     cited_sentence: CitedSentence
     verdict: Verdict
+
+
+# 5.3 Mascot chat (POST /chat) ----------------------------------------------------
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatAlternativeSource(BaseModel):
+    title: str
+    year: Optional[int] = None
+    evidence_quote: Optional[str] = None
+
+
+class ChatContext(BaseModel):
+    """The citation the student has selected. Every field is optional so the frontend can send
+    whatever it has; the answer is grounded only on what's here."""
+    sentence: Optional[str] = None
+    citation_marker: Optional[str] = None
+    verdict_label: Optional[Label] = None
+    explanation: Optional[str] = None
+    paper_title: Optional[str] = None
+    paper_authors: list[str] = Field(default_factory=list)
+    paper_year: Optional[int] = None
+    evidence_quotes: list[str] = Field(default_factory=list)
+    abstract: Optional[str] = None
+    alternative_sources: list[ChatAlternativeSource] = Field(default_factory=list)
+
+
+class ChatRequest(BaseModel):
+    question: str
+    context: Optional[ChatContext] = None    # None for general questions ("How do I format APA 7th?")
+    history: list[ChatMessage] = Field(default_factory=list)
+    mode: Literal["local", "llm"] = "local"
+
+
+class ChatResponse(BaseModel):
+    answer: str
+    model_used: Literal["local_lora", "llm", "fallback"]
+    grounded: bool
