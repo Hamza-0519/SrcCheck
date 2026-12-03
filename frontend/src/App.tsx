@@ -324,6 +324,7 @@ export default function App() {
               </div>
             )}
             <InputPanel
+              useMock={useMock}
               text={text}
               onTextChange={setText}
               file={file}
