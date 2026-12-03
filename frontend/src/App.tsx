@@ -11,6 +11,7 @@ import { DetailPanel } from "./components/DetailPanel";
 import { DocumentView } from "./components/DocumentView";
 import { Header } from "./components/Header";
 import { InputPanel, type InputTab } from "./components/InputPanel";
+import { MascotChat } from "./components/MascotChat";
 import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
 import {
   createSourceSwapFix,
@@ -485,6 +486,18 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* Grounded Mascot Citation Chatbot */}
+      <MascotChat
+        selectedItem={selectedItem}
+        isSelectedFixed={
+          selectedItem
+            ? Boolean(appliedFixes[selectedItem.cited_sentence.sentence_id])
+            : false
+        }
+        useMock={useMock}
+        backendUrl={backendUrl}
+      />
 
       {/* Ethics & Accuracy Disclaimer */}
       <footer className="border-t border-stone-200/80 bg-[#FAF9F6]/90 py-5">

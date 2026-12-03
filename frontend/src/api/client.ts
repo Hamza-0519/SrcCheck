@@ -1,5 +1,7 @@
 import { MOCK_CHECK_RESPONSE } from "../data/mockData";
 import type {
+  ChatRequest,
+  ChatResponse,
   CheckRequest,
   CheckResponse,
   CitedSentence,
@@ -189,4 +191,113 @@ export async function requestFix(
   }
 
   return (await res.json()) as FixSuggestion;
+}
+
+function buildGroundedFallbackAnswer(request: ChatRequest): ChatResponse {
+  const q = request.question.toLowerCase();
+  const ctx = request.context;
+
+  if (!ctx) {
+    if (q.includes("apa") || q.includes("ieee") || q.includes("format")) {
+      return {
+        answer:
+          "For APA 7th, use Author, A. A. (Year). Title of article. Journal Name. https://doi.org/... with in-text markers like (Lee, 2021). For IEEE, use numbered brackets [1] in text and list references in citation order.",
+        model_used: "fallback",
+        grounded: false,
+      };
+    }
+    if (q.includes("correlation") || q.includes("causation") || q.includes("wording")) {
+      return {
+        answer:
+          "Reserve causal verbs ('causes', 'proves', 'eliminates') for randomised controlled trials. For surveys or observational studies, use honest phrasing like 'is associated with', 'predicts', or 'suggests a link between'.",
+        model_used: "fallback",
+        grounded: false,
+      };
+    }
+    return {
+      answer:
+        "Check an essay and click any highlighted citation, and I can explain why it was flagged, quote what the paper actually found, or help you reword it honestly.",
+      model_used: "fallback",
+      grounded: false,
+    };
+  }
+
+  const topQuote = ctx.evidence_quotes[0];
+  const paperRef = ctx.paper_title
+    ? `"${ctx.paper_title}"${ctx.paper_year ? ` (${ctx.paper_year})` : ""}`
+    : ctx.citation_marker;
+
+  if (q.includes("actually find") || q.includes("evidence") || q.includes("say")) {
+    return {
+      answer: topQuote
+        ? `Based on ${paperRef}, the closest passage states: "${topQuote}"`
+        : `Only limited metadata was available for ${paperRef}, so I can't quote a specific finding—please check the full paper directly.`,
+      model_used: "fallback",
+      grounded: Boolean(topQuote),
+    };
+  }
+
+  if (q.includes("phrase") || q.includes("reword") || q.includes("honest") || q.includes("strong")) {
+    return {
+      answer: `${ctx.explanation} To stay faithful to the source, stick strictly to what the quoted evidence reports (avoid words like "proves" or "all" unless the study demonstrated that), or try the Reword tab in Fix it for me.`,
+      model_used: "fallback",
+      grounded: true,
+    };
+  }
+
+  if (q.includes("apa") || q.includes("cite") || q.includes("format")) {
+    const authors =
+      ctx.paper_authors.length > 0 ? ctx.paper_authors.join(", ") : "Author";
+    const year = ctx.paper_year ?? "n.d.";
+    const title = ctx.paper_title ?? "Untitled paper";
+    return {
+      answer: `In APA 7th, cite this as: ${authors} (${year}). ${title}. Make sure your sentence accurately reflects the paper's actual finding rather than overstating it.`,
+      model_used: "fallback",
+      grounded: true,
+    };
+  }
+
+  return {
+    answer: topQuote
+      ? `${ctx.explanation} Specifically, ${paperRef} notes: "${topQuote}"`
+      : ctx.explanation,
+    model_used: "fallback",
+    grounded: true,
+  };
+}
+
+export async function sendChatMessage(
+  request: ChatRequest,
+  config: ApiClientConfig
+): Promise<ChatResponse> {
+  if (config.useMock) {
+    await delay(320);
+    return buildGroundedFallbackAnswer(request);
+  }
+
+  const url = `${config.backendUrl.replace(/\/+$/, "")}/chat`;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+
+    // Graceful fallback if Helya hasn't pushed POST /chat yet
+    if (res.status === 404) {
+      return buildGroundedFallbackAnswer(request);
+    }
+
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res));
+    }
+
+    return (await res.json()) as ChatResponse;
+  } catch (err) {
+    if (err instanceof TypeError) {
+      // Network unreachable: provide grounded local fallback instead of dead-ending
+      return buildGroundedFallbackAnswer(request);
+    }
+    throw err;
+  }
 }
