@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 import requests
 
-CACHE_PATH = Path(__file__).resolve().parent / "cache.sqlite"
+CACHE_PATH = Path(os.getenv("CACHE_PATH") or Path(__file__).resolve().parent / "cache.sqlite")
 _lock = threading.Lock()
 _last_call: dict[str, float] = {}
 MIN_INTERVAL = 0.2  # seconds between calls to the same host
