@@ -48,9 +48,9 @@ export function FixItPanel({
   onFeedback,
 }: FixItPanelProps) {
   const hasReword = Boolean(item.verdict.reworded_sentence);
-  const sources = item.fix.alternative_sources ?? [];
-  const hasSources = item.fix.status === "found" && sources.length > 0;
-  const wasSkipped = item.fix.status === "skipped";
+  const sources = item.fix?.alternative_sources ?? [];
+  const hasSources = item.fix?.status === "found" && sources.length > 0;
+  const wasSkipped = !item.fix || item.fix.status === "skipped";
 
   const [activeTab, setActiveTab] = useState<FixTab>(
     hasSources ? "sources" : "reword"
@@ -61,12 +61,17 @@ export function FixItPanel({
   // Choose the most helpful default tab whenever the selected citation changes
   useEffect(() => {
     setActiveTab(
-      item.fix.status === "found" && item.fix.alternative_sources.length > 0
+      item.fix?.status === "found" &&
+        (item.fix.alternative_sources?.length ?? 0) > 0
         ? "sources"
         : "reword"
     );
     setCopiedKey(null);
-  }, [item.cited_sentence.sentence_id, item.fix.status, item.fix.alternative_sources.length]);
+  }, [
+    item.cited_sentence.sentence_id,
+    item.fix?.status,
+    item.fix?.alternative_sources?.length,
+  ]);
 
   async function handleCopy(text: string, key: string) {
     try {
@@ -301,7 +306,7 @@ export function FixItPanel({
               <>
                 {/* Search Query + Citation Format Toggle */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  {item.fix.search_query ? (
+                  {item.fix?.search_query ? (
                     <span className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
                       <Search className="h-3 w-3 text-stone-400" />
                       <span className="font-mono text-[10.5px] text-stone-600">

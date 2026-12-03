@@ -367,7 +367,7 @@ export function DocumentView({
             filteredIndexed.map(({ item, index }) => {
               const meta = VERDICT_META[item.verdict.label];
               const isSelected = selectedId === item.cited_sentence.sentence_id;
-              const hasFix = item.fix.status === "found";
+              const hasFix = item.fix?.status === "found";
               const hasProblems =
                 !item.paper_match.matched || item.paper_match.problems.length > 0;
 
