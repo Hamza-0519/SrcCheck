@@ -9,9 +9,11 @@ from __future__ import annotations
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.chat import answer_question
 from backend.extract import read_upload
 from backend.pipeline import run_check, run_fix
-from backend.schemas import CheckRequest, CheckResponse, FixRequest, FixSuggestion
+from backend.schemas import (ChatRequest, ChatResponse, CheckRequest, CheckResponse, FixRequest,
+                             FixSuggestion)
 
 app = FastAPI(title="CiteCheck API", version="0.1")
 app.add_middleware(
@@ -56,3 +58,11 @@ async def check_file(
 @app.post("/fix", response_model=FixSuggestion)
 def fix(req: FixRequest) -> dict:
     return run_fix(req.cited_sentence, req.verdict)
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat(req: ChatRequest) -> dict:
+    """Mascot Q&A grounded on the selected citation (context=None for general citing questions)."""
+    if not req.question.strip():
+        raise HTTPException(400, "Question is empty.")
+    return answer_question(req)
