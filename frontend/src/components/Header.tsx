@@ -1,12 +1,27 @@
 import { useState, useRef, useEffect } from "react";
-import { CheckCircle2, Settings2, WifiOff, X } from "lucide-react";
+import {
+  BarChart3,
+  CheckCircle2,
+  Download,
+  Settings2,
+  Trash2,
+  WifiOff,
+  X,
+} from "lucide-react";
 import { checkHealth } from "../api/client";
+import {
+  exportFeedbackCsv,
+  summarizeFeedback,
+  type FeedbackEntry,
+} from "../utils/feedbackStore";
 
 interface HeaderProps {
   useMock: boolean;
   onUseMockChange: (next: boolean) => void;
   backendUrl: string;
   onBackendUrlChange: (next: string) => void;
+  feedbackEntries: FeedbackEntry[];
+  onClearFeedback: () => void;
 }
 
 export function Header({
@@ -14,22 +29,26 @@ export function Header({
   onUseMockChange,
   backendUrl,
   onBackendUrlChange,
+  feedbackEntries,
+  onClearFeedback,
 }: HeaderProps) {
-  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<"connection" | "feedback" | null>(null);
   const [health, setHealth] = useState<"idle" | "checking" | "ok" | "error">("idle");
-  const popoverRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+
+  const stats = summarizeFeedback(feedbackEntries);
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setPopoverOpen(false);
+      if (controlsRef.current && !controlsRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
       }
     }
-    if (popoverOpen) {
+    if (openMenu) {
       document.addEventListener("mousedown", handleOutsideClick);
     }
     return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [popoverOpen]);
+  }, [openMenu]);
 
   async function handleTestConnection() {
     setHealth("checking");
@@ -39,22 +58,46 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF9F6]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 py-3.5">
         {/* Editorial Wordmark */}
         <div className="flex items-baseline gap-3">
           <span className="font-serif text-[22px] font-semibold tracking-tight text-[#171614]">
-            Cite<span className="underline decoration-amber-500/80 decoration-2 underline-offset-4">Check</span>
+            Cite
+            <span className="underline decoration-amber-500/80 decoration-2 underline-offset-4">
+              Check
+            </span>
           </span>
           <span className="hidden text-xs text-stone-500 sm:inline">
             Does your source actually say that?
           </span>
         </div>
 
-        {/* Quiet Connection Pill + Popover */}
-        <div className="relative" ref={popoverRef}>
+        {/* Right Controls: Session Feedback + Connection Settings */}
+        <div className="relative flex items-center gap-2" ref={controlsRef}>
+          {/* Feedback & CSV Export Pill */}
           <button
             type="button"
-            onClick={() => setPopoverOpen((prev) => !prev)}
+            onClick={() =>
+              setOpenMenu((prev) => (prev === "feedback" ? null : "feedback"))
+            }
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 cursor-pointer"
+            title="View session feedback & export CSV"
+          >
+            <BarChart3 className="h-3.5 w-3.5 text-stone-500" />
+            <span className="hidden sm:inline">Feedback</span>
+            {stats.total > 0 && (
+              <span className="rounded-full bg-[#171614] px-1.5 py-0.2 font-mono text-[10px] text-white">
+                {stats.total}
+              </span>
+            )}
+          </button>
+
+          {/* Connection Pill */}
+          <button
+            type="button"
+            onClick={() =>
+              setOpenMenu((prev) => (prev === "connection" ? null : "connection"))
+            }
             className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 cursor-pointer"
           >
             <span
@@ -70,15 +113,83 @@ export function Header({
             <Settings2 className="h-3.5 w-3.5 text-stone-400" />
           </button>
 
-          {popoverOpen && (
-            <div className="absolute right-0 mt-2 w-80 rounded-xl border border-stone-200 bg-white p-4 shadow-lg shadow-stone-900/5">
+          {/* Session Feedback Popover */}
+          {openMenu === "feedback" && (
+            <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-stone-200 bg-white p-4 shadow-lg shadow-stone-900/5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  User Session Log
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpenMenu(null)}
+                  className="rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 cursor-pointer"
+                  aria-label="Close feedback panel"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <p className="mt-1.5 text-[11px] leading-relaxed text-stone-500">
+                Tracks 👍/👎 ratings and copied fixes locally so you can export
+                real usage metrics for evaluation &amp; pitch.
+              </p>
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-stone-200 bg-[#FAF9F6] p-2.5 text-center">
+                  <div className="font-mono text-base font-semibold text-emerald-700">
+                    {stats.thumbsUp}
+                  </div>
+                  <div className="text-[10px] text-stone-500">Helpful 👍</div>
+                </div>
+                <div className="rounded-lg border border-stone-200 bg-[#FAF9F6] p-2.5 text-center">
+                  <div className="font-mono text-base font-semibold text-red-700">
+                    {stats.thumbsDown}
+                  </div>
+                  <div className="text-[10px] text-stone-500">Issues 👎</div>
+                </div>
+                <div className="rounded-lg border border-stone-200 bg-[#FAF9F6] p-2.5 text-center">
+                  <div className="font-mono text-base font-semibold text-[#171614]">
+                    {stats.fixesUsed}
+                  </div>
+                  <div className="text-[10px] text-stone-500">Fixes copied</div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportFeedbackCsv(feedbackEntries)}
+                  disabled={stats.total === 0}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#171614] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#2E2C28] disabled:cursor-not-allowed disabled:bg-stone-300 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearFeedback}
+                  disabled={stats.total === 0}
+                  className="inline-flex items-center justify-center rounded-lg border border-stone-200 bg-white p-2 text-stone-500 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                  title="Clear session log"
+                  aria-label="Clear session log"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Connection Settings Popover */}
+          {openMenu === "connection" && (
+            <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-stone-200 bg-white p-4 shadow-lg shadow-stone-900/5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
                   Backend Connection
                 </span>
                 <button
                   type="button"
-                  onClick={() => setPopoverOpen(false)}
+                  onClick={() => setOpenMenu(null)}
                   className="rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 cursor-pointer"
                   aria-label="Close connection settings"
                 >

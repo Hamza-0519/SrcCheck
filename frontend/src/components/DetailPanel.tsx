@@ -11,13 +11,21 @@ import {
   FileLock2,
   Lightbulb,
   Quote,
+  ThumbsDown,
+  ThumbsUp,
 } from "lucide-react";
-import type { CheckResultItem } from "../types/api";
+import type { CheckResultItem, JudgeMode } from "../types/api";
+import type {
+  FeedbackTargetType,
+  FeedbackVote,
+} from "../utils/feedbackStore";
 import { isFlaggedResult, VERDICT_META } from "../utils/verdictMeta";
+import { CompareVerdictView } from "./CompareVerdictView";
 import { FixItPanel } from "./FixItPanel";
 
 interface DetailPanelProps {
   item: CheckResultItem | null;
+  judgeMode: JudgeMode;
   currentIndex: number;
   totalCount: number;
   onPrev: () => void;
@@ -25,6 +33,13 @@ interface DetailPanelProps {
   fixingId: string | null;
   fixError: string | null;
   onRequestFix: (sentenceId: string) => void;
+  getVote: (targetKey: string) => "up" | "down" | null;
+  onFeedback: (
+    targetType: FeedbackTargetType,
+    targetKey: string,
+    targetLabel: string,
+    vote: FeedbackVote
+  ) => void;
 }
 
 const PROBLEM_LABELS: Record<string, string> = {
@@ -55,6 +70,7 @@ function highlightCitationMarker(sentence: string, marker: string) {
 
 export function DetailPanel({
   item,
+  judgeMode,
   currentIndex,
   totalCount,
   onPrev,
@@ -62,6 +78,8 @@ export function DetailPanel({
   fixingId,
   fixError,
   onRequestFix,
+  getVote,
+  onFeedback,
 }: DetailPanelProps) {
   const [showAllEvidence, setShowAllEvidence] = useState(false);
 
@@ -134,36 +152,43 @@ export function DetailPanel({
       </div>
 
       <div className="p-5 space-y-5">
-        {/* Verdict Header + Confidence Bar */}
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
-            >
-              <span className={`h-2 w-2 rounded-full ${meta.dotColor}`} />
-              {meta.shortTitle}
-            </span>
+        {/* Verdict Header (Single Judge vs Side-by-Side Compare Mode) */}
+        {judgeMode === "both" && item.verdict_nli ? (
+          <CompareVerdictView
+            llmVerdict={item.verdict}
+            nliVerdict={item.verdict_nli}
+          />
+        ) : (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+              >
+                <span className={`h-2 w-2 rounded-full ${meta.dotColor}`} />
+                {meta.shortTitle}
+              </span>
 
-            <span className="rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-stone-600">
-              Judge: {item.verdict.judge}
-            </span>
-          </div>
-
-          <p className="text-xs text-stone-500">{meta.description}</p>
-
-          {/* Confidence Meter */}
-          <div className="flex items-center gap-2.5 pt-0.5">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100">
-              <div
-                style={{ width: `${confidencePct}%` }}
-                className={`h-full rounded-full ${meta.barColor} transition-all duration-300`}
-              />
+              <span className="rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-stone-600">
+                Judge: {item.verdict.judge}
+              </span>
             </div>
-            <span className="font-mono text-[11px] font-medium text-stone-500">
-              {confidencePct}% conf.
-            </span>
+
+            <p className="text-xs text-stone-500">{meta.description}</p>
+
+            {/* Confidence Meter */}
+            <div className="flex items-center gap-2.5 pt-0.5">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100">
+                <div
+                  style={{ width: `${confidencePct}%` }}
+                  className={`h-full rounded-full ${meta.barColor} transition-all duration-300`}
+                />
+              </div>
+              <span className="font-mono text-[11px] font-medium text-stone-500">
+                {confidencePct}% conf.
+              </span>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Student's Claim */}
         <div className="space-y-1.5">
@@ -178,15 +203,69 @@ export function DetailPanel({
           </p>
         </div>
 
-        {/* Coaching Explanation */}
-        <div className="rounded-lg border border-stone-200/90 bg-white p-3.5 shadow-2xs">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-            <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
-            Why this verdict
+        {/* Coaching Explanation + Verdict 👍/👎 Feedback */}
+        <div className="rounded-lg border border-stone-200/90 bg-white p-3.5 shadow-2xs space-y-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+              <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
+              Why this verdict
+            </div>
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
+              {item.verdict.explanation}
+            </p>
           </div>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
-            {item.verdict.explanation}
-          </p>
+
+          {(() => {
+            const verdictKey = `verdict:${item.cited_sentence.sentence_id}`;
+            const verdictVote = getVote(verdictKey);
+            return (
+              <div className="flex items-center justify-between border-t border-stone-100 pt-2.5 text-[11px] text-stone-500">
+                <span>Was this verdict accurate?</span>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onFeedback(
+                        "verdict",
+                        verdictKey,
+                        `${meta.shortTitle} (${item.cited_sentence.citation_marker})`,
+                        "up"
+                      )
+                    }
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                      verdictVote === "up"
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : "border-stone-200 bg-[#FAF9F6] text-stone-600 hover:border-emerald-400 hover:text-emerald-700"
+                    }`}
+                    aria-label="Thumbs up on verdict"
+                  >
+                    <ThumbsUp className="h-3 w-3" />
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onFeedback(
+                        "verdict",
+                        verdictKey,
+                        `${meta.shortTitle} (${item.cited_sentence.citation_marker})`,
+                        "down"
+                      )
+                    }
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                      verdictVote === "down"
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-stone-200 bg-[#FAF9F6] text-stone-600 hover:border-red-400 hover:text-red-700"
+                    }`}
+                    aria-label="Thumbs down on verdict"
+                  >
+                    <ThumbsDown className="h-3 w-3" />
+                    No
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Quoted Evidence from the Paper */}
@@ -351,6 +430,8 @@ export function DetailPanel({
                 : null
             }
             onRequestFix={onRequestFix}
+            getVote={getVote}
+            onFeedback={onFeedback}
           />
         )}
       </div>

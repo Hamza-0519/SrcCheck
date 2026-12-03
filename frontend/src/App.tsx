@@ -12,6 +12,15 @@ import { DocumentView } from "./components/DocumentView";
 import { Header } from "./components/Header";
 import { InputPanel, type InputTab } from "./components/InputPanel";
 import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
+import {
+  getVoteForTarget,
+  loadFeedbackEntries,
+  recordFeedback,
+  saveFeedbackEntries,
+  type FeedbackEntry,
+  type FeedbackTargetType,
+  type FeedbackVote,
+} from "./utils/feedbackStore";
 import { isFlaggedResult } from "./utils/verdictMeta";
 import type { CheckResponse, JudgeMode } from "./types/api";
 
@@ -46,6 +55,11 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [fixingId, setFixingId] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
+
+  // Feedback log (persisted in localStorage for user-testing sessions & CSV export)
+  const [feedbackEntries, setFeedbackEntries] = useState<FeedbackEntry[]>(() =>
+    loadFeedbackEntries()
+  );
 
   async function handleRunCheck() {
     setLoading(true);
@@ -171,6 +185,37 @@ export default function App() {
     }
   }
 
+  function handleFeedback(
+    targetType: FeedbackTargetType,
+    targetKey: string,
+    targetLabel: string,
+    vote: FeedbackVote
+  ) {
+    if (!response || !selectedItem) return;
+    setFeedbackEntries((prev) =>
+      recordFeedback(prev, {
+        document_id: response.document_id,
+        sentence_id: selectedItem.cited_sentence.sentence_id,
+        target_type: targetType,
+        target_key: targetKey,
+        target_label: targetLabel,
+        vote,
+        verdict_label: selectedItem.verdict.label,
+        judge,
+      })
+    );
+  }
+
+  function handleGetVote(targetKey: string): "up" | "down" | null {
+    if (!response) return null;
+    return getVoteForTarget(feedbackEntries, response.document_id, targetKey);
+  }
+
+  function handleClearFeedback() {
+    saveFeedbackEntries([]);
+    setFeedbackEntries([]);
+  }
+
   return (
     <div className="min-h-screen flex flex-col text-[#171614]">
       <Header
@@ -178,6 +223,8 @@ export default function App() {
         onUseMockChange={setUseMock}
         backendUrl={backendUrl}
         onBackendUrlChange={setBackendUrl}
+        feedbackEntries={feedbackEntries}
+        onClearFeedback={handleClearFeedback}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-6 space-y-6">
@@ -329,6 +376,7 @@ export default function App() {
               <div className="lg:col-span-5">
                 <DetailPanel
                   item={selectedItem}
+                  judgeMode={judge}
                   currentIndex={selectedIndex}
                   totalCount={results.length}
                   onPrev={handlePrevCitation}
@@ -336,6 +384,8 @@ export default function App() {
                   fixingId={fixingId}
                   fixError={fixError}
                   onRequestFix={handleRequestFix}
+                  getVote={handleGetVote}
+                  onFeedback={handleFeedback}
                 />
               </div>
             </div>

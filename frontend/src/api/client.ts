@@ -31,8 +31,32 @@ export async function checkHealth(backendUrl: string): Promise<boolean> {
   }
 }
 
-function buildMockCheckResponse(findFixes: boolean): CheckResponse {
+function buildMockCheckResponse(
+  judge: JudgeMode,
+  findFixes: boolean
+): CheckResponse {
   const cloned = structuredClone(MOCK_CHECK_RESPONSE);
+
+  if (judge === "nli") {
+    cloned.results = cloned.results.map((item) =>
+      item.verdict_nli ? { ...item, verdict: item.verdict_nli } : item
+    );
+    const counts = {
+      SUPPORTS: 0,
+      CONTRADICTS: 0,
+      OVERSTATES: 0,
+      NOT_MENTIONED: 0,
+      CANT_TELL: 0,
+    };
+    for (const r of cloned.results) {
+      counts[r.verdict.label] += 1;
+    }
+    cloned.summary = {
+      ...cloned.summary,
+      ...counts,
+    };
+  }
+
   if (!findFixes) {
     cloned.summary.fixes_found = 0;
     cloned.results = cloned.results.map((item) => ({
@@ -55,7 +79,7 @@ export async function checkText(
   if (config.useMock) {
     await delay(250);
     return {
-      data: buildMockCheckResponse(request.find_fixes),
+      data: buildMockCheckResponse(request.judge, request.find_fixes),
       source: "mock (src/data/mockData.ts)",
     };
   }
@@ -84,7 +108,7 @@ export async function checkFile(
   if (config.useMock) {
     await delay(250);
     return {
-      data: buildMockCheckResponse(findFixes),
+      data: buildMockCheckResponse(judge, findFixes),
       source: `mock for ${file.name}`,
     };
   }

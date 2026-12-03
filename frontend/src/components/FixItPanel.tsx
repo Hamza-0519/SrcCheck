@@ -10,8 +10,14 @@ import {
   PenLine,
   Search,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
 } from "lucide-react";
 import type { CheckResultItem } from "../types/api";
+import type {
+  FeedbackTargetType,
+  FeedbackVote,
+} from "../utils/feedbackStore";
 import {
   formatPaperReference,
   type ReferenceStyle,
@@ -22,6 +28,13 @@ interface FixItPanelProps {
   fixing: boolean;
   fixError: string | null;
   onRequestFix: (sentenceId: string) => void;
+  getVote: (targetKey: string) => "up" | "down" | null;
+  onFeedback: (
+    targetType: FeedbackTargetType,
+    targetKey: string,
+    targetLabel: string,
+    vote: FeedbackVote
+  ) => void;
 }
 
 type FixTab = "reword" | "sources";
@@ -31,6 +44,8 @@ export function FixItPanel({
   fixing,
   fixError,
   onRequestFix,
+  getVote,
+  onFeedback,
 }: FixItPanelProps) {
   const hasReword = Boolean(item.verdict.reworded_sentence);
   const sources = item.fix.alternative_sources ?? [];
@@ -161,9 +176,15 @@ export function FixItPanel({
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      handleCopy(item.verdict.reworded_sentence!, "reword")
-                    }
+                    onClick={() => {
+                      handleCopy(item.verdict.reworded_sentence!, "reword");
+                      onFeedback(
+                        "reword_copied",
+                        `reword_copied:${item.cited_sentence.sentence_id}`,
+                        "Copied reworded sentence",
+                        "used"
+                      );
+                    }}
                     className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-900 transition hover:bg-emerald-50 cursor-pointer"
                   >
                     {copiedKey === "reword" ? (
@@ -183,6 +204,47 @@ export function FixItPanel({
                 <p className="mt-1.5 font-serif text-[15px] leading-relaxed text-[#171614]">
                   {item.verdict.reworded_sentence}
                 </p>
+
+                {/* Reword 👍/👎 Feedback */}
+                {(() => {
+                  const rewordKey = `reword:${item.cited_sentence.sentence_id}`;
+                  const vote = getVote(rewordKey);
+                  return (
+                    <div className="mt-2.5 flex items-center justify-between border-t border-emerald-200/70 pt-2 text-[11px] text-emerald-900/75">
+                      <span>Is this reword helpful?</span>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onFeedback("reword", rewordKey, "Suggested reword", "up")
+                          }
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition cursor-pointer ${
+                            vote === "up"
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : "border-emerald-200 bg-white text-stone-600 hover:border-emerald-400 hover:text-emerald-800"
+                          }`}
+                          aria-label="Thumbs up on reword"
+                        >
+                          <ThumbsUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onFeedback("reword", rewordKey, "Suggested reword", "down")
+                          }
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition cursor-pointer ${
+                            vote === "down"
+                              ? "border-red-600 bg-red-600 text-white"
+                              : "border-emerald-200 bg-white text-stone-600 hover:border-red-400 hover:text-red-700"
+                          }`}
+                          aria-label="Thumbs down on reword"
+                        >
+                          <ThumbsDown className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           ) : (
@@ -348,28 +410,88 @@ export function FixItPanel({
                           </div>
                         )}
 
-                        {/* Formatted Reference + Copy Button */}
-                        <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2">
-                          <p className="truncate font-mono text-[10px] text-stone-400">
-                            {formattedRef}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(formattedRef, copyKey)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-stone-300 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#171614] transition hover:bg-stone-100 cursor-pointer"
-                          >
-                            {copiedKey === copyKey ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-700" />
-                                Copied {refStyle}
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                Copy {refStyle}
-                              </>
-                            )}
-                          </button>
+                        {/* Formatted Reference + Copy Button + 👍/👎 Feedback */}
+                        <div className="space-y-2 border-t border-stone-100 pt-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate font-mono text-[10px] text-stone-400">
+                              {formattedRef}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleCopy(formattedRef, copyKey);
+                                onFeedback(
+                                  "reference_copied",
+                                  `ref_copied:${item.cited_sentence.sentence_id}:${idx}`,
+                                  `${paper.title} (${refStyle})`,
+                                  "used"
+                                );
+                              }}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-stone-300 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#171614] transition hover:bg-stone-100 cursor-pointer"
+                            >
+                              {copiedKey === copyKey ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-700" />
+                                  Copied {refStyle}
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  Copy {refStyle}
+                                </>
+                              )}
+                            </button>
+                          </div>
+
+                          {(() => {
+                            const altKey = `alt:${item.cited_sentence.sentence_id}:${idx}`;
+                            const altVote = getVote(altKey);
+                            return (
+                              <div className="flex items-center justify-between text-[11px] text-stone-500">
+                                <span>Does this source actually support your sentence?</span>
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onFeedback(
+                                        "alternative_source",
+                                        altKey,
+                                        paper.title,
+                                        "up"
+                                      )
+                                    }
+                                    className={`inline-flex items-center rounded-md border px-2 py-0.5 transition cursor-pointer ${
+                                      altVote === "up"
+                                        ? "border-emerald-600 bg-emerald-600 text-white"
+                                        : "border-stone-200 bg-white text-stone-500 hover:border-emerald-400 hover:text-emerald-700"
+                                    }`}
+                                    aria-label="Thumbs up on alternative source"
+                                  >
+                                    <ThumbsUp className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onFeedback(
+                                        "alternative_source",
+                                        altKey,
+                                        paper.title,
+                                        "down"
+                                      )
+                                    }
+                                    className={`inline-flex items-center rounded-md border px-2 py-0.5 transition cursor-pointer ${
+                                      altVote === "down"
+                                        ? "border-red-600 bg-red-600 text-white"
+                                        : "border-stone-200 bg-white text-stone-500 hover:border-red-400 hover:text-red-700"
+                                    }`}
+                                    aria-label="Thumbs down on alternative source"
+                                  >
+                                    <ThumbsDown className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
