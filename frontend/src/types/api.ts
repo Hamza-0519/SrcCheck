@@ -117,3 +117,43 @@ export interface CheckRequest {
   judge: JudgeMode;
   find_fixes: boolean;
 }
+
+/** Phase 2 Section 5.3: Mascot Chat Endpoint (POST /chat) */
+export type ChatMode = "local" | "llm";
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatAlternativeSource {
+  title: string;
+  year: number | null;
+  evidence_quote: string;
+}
+
+export interface ChatContext {
+  sentence: string;
+  citation_marker: string;
+  verdict_label: VerdictLabel;
+  explanation: string;
+  paper_title: string | null;
+  paper_authors: string[];
+  paper_year: number | null;
+  evidence_quotes: string[];
+  abstract: string | null;
+  alternative_sources: ChatAlternativeSource[];
+}
+
+export interface ChatRequest {
+  question: string;
+  context: ChatContext | null;
+  history: ChatMessage[];
+  mode: ChatMode;
+}
+
+export interface ChatResponse {
+  answer: string;
+  model_used: "local_lora" | "llm" | "fallback";
+  grounded: boolean;
+}
