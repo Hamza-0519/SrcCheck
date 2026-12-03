@@ -75,7 +75,7 @@ def _paper_sentences(paper: dict, full_text: Optional[str], claim: str = "") -> 
     return sents
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=128)  # ~40 papers per check (cited + fix candidates)
 def _encode(sentences: tuple[str, ...]):
     """Embeddings for one paper's sentences, reused when several citations share a paper."""
     return get_embedder().encode(list(sentences), convert_to_tensor=True, normalize_embeddings=True)

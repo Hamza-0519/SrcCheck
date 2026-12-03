@@ -71,18 +71,45 @@ def _is_rate_limit(e: Exception) -> bool:
     return getattr(e, "status_code", None) == 429 or "429" in text or "resource_exhausted" in text
 
 
+# Circuit breaker: if a call still gets 429s after every retry, the quota (often the free tier's
+# daily limit) is gone; stop calling the LLM for a while so a check fails fast (CANT_TELL /
+# no fix) instead of every queued call spending minutes in backoff.
+LLM_QUOTA_COOLDOWN = float(os.getenv("LLM_QUOTA_COOLDOWN", "600"))
+_quota_out_until = 0.0
+
+
+class LLMQuotaExhausted(RuntimeError):
+    pass
+
+
+def llm_quota_exhausted() -> bool:
+    return time.monotonic() < _quota_out_until
+
+
+def _trip_breaker() -> None:
+    global _quota_out_until
+    _quota_out_until = time.monotonic() + LLM_QUOTA_COOLDOWN
+    print(f"[pipeline] LLM still rate-limited after {LLM_RATE_LIMIT_RETRIES} retries: "
+          f"pausing LLM calls for {LLM_QUOTA_COOLDOWN:.0f}s (quota probably used up)")
+
+
 def rate_limited(fn: Callable) -> Callable:
     """Wrap an LLM judge: paced to LLM_RPM, at most LLM_MAX_CONCURRENT at once; on 429 back off
-    (4s, 8s, 16s, 30s, 60s, 60s) and retry."""
+    (4s, 8s, 16s, 30s, 60s, 60s) and retry; if it's still 429, trip the circuit breaker."""
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         for attempt in range(LLM_RATE_LIMIT_RETRIES + 1):
+            if llm_quota_exhausted():
+                raise LLMQuotaExhausted("LLM quota exhausted; try again later")
             _wait_for_turn()
             with _llm_slots:
                 try:
                     return fn(*args, **kwargs)
                 except Exception as e:
-                    if not _is_rate_limit(e) or attempt == LLM_RATE_LIMIT_RETRIES:
+                    if not _is_rate_limit(e):
+                        raise
+                    if attempt == LLM_RATE_LIMIT_RETRIES:
+                        _trip_breaker()
                         raise
             wait = min(4 * 2 ** attempt, 60) + random.random()  # sleep without holding a slot
             print(f"[pipeline] LLM rate limit (429), retrying in {wait:.0f}s")
@@ -115,13 +142,24 @@ def _stub_candidate_judge(sentence: str, evidence: list[dict]) -> dict:
 # Makes demos fast and repeatable (warm it with `python -m backend.warm_cache`).
 # --------------------------------------------------------------------------- #
 LLM_CACHE = os.getenv("LLM_CACHE", "1") != "0"
-_JUDGE_FILE = Path(__file__).resolve().parent / "judge_llm.py"
+_BACKEND = Path(__file__).resolve().parent
+_JUDGE_FILE = _BACKEND / "judge_llm.py"
+_NLI_FILE = _BACKEND / "judge_nli.py"
 
 
-def _judge_fingerprint() -> str:
-    """Changes whenever judge_llm.py or the model changes, so old cached answers stop matching."""
-    code = _JUDGE_FILE.read_bytes() if _JUDGE_FILE.exists() else b""
-    return hashlib.sha256(code + os.getenv("LLM_MODEL", "").encode()).hexdigest()[:16]
+def _judge_fingerprint(name: str = "llm") -> str:
+    """Changes whenever the judge's code or model changes, so old cached answers stop matching.
+    NLI judges also depend on judge_llm.py (LLM coaching) and the NLI model."""
+    files = [_JUDGE_FILE] + ([_NLI_FILE] if "nli" in name else [])
+    code = b"".join(f.read_bytes() for f in files if f.exists())
+    env = ["LLM_MODEL"] + (["NLI_MODEL_ID", "NLI_MODEL_PATH", "NLI_USE_LLM_COACHING"] if "nli" in name else [])
+    return hashlib.sha256(code + "|".join(os.getenv(k, "") for k in env).encode()).hexdigest()[:16]
+
+
+def _nli_uses_llm() -> bool:
+    """judge_nli asks the LLM to write its explanation unless NLI_USE_LLM_COACHING=0 or no key."""
+    return os.getenv("NLI_USE_LLM_COACHING", "1") != "0" and bool(
+        os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY"))
 
 
 def _plain(x):
@@ -133,11 +171,11 @@ def cached_judge(name: str, fn: Callable) -> Callable:
     def wrapper(*args):
         if not LLM_CACHE:
             return fn(*args)
-        raw = json.dumps([name, _judge_fingerprint(), [_plain(a) for a in args]], sort_keys=True, default=str)
+        raw = json.dumps([name, _judge_fingerprint(name), [_plain(a) for a in args]], sort_keys=True, default=str)
         key = "judge:" + hashlib.sha256(raw.encode()).hexdigest()
         hit = cache_get(key)
         if hit is not None:
-            return Verdict(**hit) if name == "llm" else hit
+            return Verdict(**hit) if name in ("llm", "nli") else hit
         result = fn(*args)  # errors are raised, never cached
         cache_set(key, _plain(result))
         return result
@@ -163,12 +201,13 @@ def load_judges() -> dict[str, Callable]:
         print("[pipeline] backend.judge_llm.judge_candidate not found: using stub")
     try:
         from backend.judge_nli import judge_nli
-        judges["nli"] = judge_nli
+        # paced like the LLM judge only when it calls the LLM for coaching (else it's local + fast)
+        judges["nli"] = cached_judge("nli", rate_limited(judge_nli) if _nli_uses_llm() else judge_nli)
     except Exception:  # missing file, or an error inside it
         print("[pipeline] backend.judge_nli.judge_nli not found: using stub")
     try:
         from backend.judge_nli import judge_candidate as judge_candidate_nli
-        judges["candidate_nli"] = judge_candidate_nli
+        judges["candidate_nli"] = cached_judge("candidate_nli", judge_candidate_nli)  # local only
     except Exception:
         judges["candidate_nli"] = judges["candidate_llm"]
     return judges

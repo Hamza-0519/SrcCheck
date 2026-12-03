@@ -126,6 +126,8 @@ def _call_llm(messages: list[dict]) -> str:
 def _try_llm(req: ChatRequest) -> Optional[str]:
     from backend import pipeline
 
+    if pipeline.llm_quota_exhausted():
+        return None
     messages = build_messages(req)
     # share the judge's RPM pacing; on a 429 retry once after a short wait (a chat bubble can't
     # sit through the judge's minutes-long backoff)
