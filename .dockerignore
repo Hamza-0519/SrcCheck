@@ -1,0 +1,15 @@
+# Keep secrets, caches, models and student data out of the image
+.env
+.env.*
+!.env.example
+**/*.sqlite
+**/__pycache__
+.venv
+venv
+.git
+frontend
+ml
+data
+docs
+extras
+*.ipynb
