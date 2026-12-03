@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { CheckCircle2, Sparkles } from "lucide-react";
 import type { CheckSummary, VerdictLabel } from "../types/api";
 import { VERDICT_META, VERDICT_ORDER } from "../utils/verdictMeta";
 
@@ -9,6 +9,7 @@ interface SummaryBarProps {
   activeFilter: VerdictFilter;
   onFilterChange: (next: VerdictFilter) => void;
   sourceLabel?: string;
+  appliedFixesCount?: number;
 }
 
 export function SummaryBar({
@@ -16,6 +17,7 @@ export function SummaryBar({
   activeFilter,
   onFilterChange,
   sourceLabel,
+  appliedFixesCount = 0,
 }: SummaryBarProps) {
   const total = summary.total || 0;
   const flaggedCount =
@@ -50,13 +52,24 @@ export function SummaryBar({
           )}
         </div>
 
-        {/* Fixes Found Callout */}
-        <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3.5 py-1.5 text-xs font-medium text-amber-950">
-          <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-          <span>
-            <strong>{summary.fixes_found}</strong>{" "}
-            {summary.fixes_found === 1 ? "verified fix" : "verified fixes"} ready
-          </span>
+        {/* Fixes Found + Applied Callout Pills */}
+        <div className="flex flex-wrap items-center gap-2">
+          {appliedFixesCount > 0 && (
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/90 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-900">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+              <span>
+                <strong>{appliedFixesCount}</strong> applied ✓
+              </span>
+            </div>
+          )}
+
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3.5 py-1.5 text-xs font-medium text-amber-950">
+            <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+            <span>
+              <strong>{summary.fixes_found}</strong>{" "}
+              {summary.fixes_found === 1 ? "verified fix" : "verified fixes"} ready
+            </span>
+          </div>
         </div>
       </div>
 

@@ -14,11 +14,13 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
-import type { CheckResultItem, JudgeMode } from "../types/api";
+import type { CheckResultItem, JudgeMode, Paper } from "../types/api";
+import type { AppliedFix } from "../utils/applyFixes";
 import type {
   FeedbackTargetType,
   FeedbackVote,
 } from "../utils/feedbackStore";
+import type { ReferenceStyle } from "../utils/formatReference";
 import { isFlaggedResult, VERDICT_META } from "../utils/verdictMeta";
 import { CompareVerdictView } from "./CompareVerdictView";
 import { FixItPanel } from "./FixItPanel";
@@ -33,6 +35,15 @@ interface DetailPanelProps {
   fixingId: string | null;
   fixError: string | null;
   onRequestFix: (sentenceId: string) => void;
+  appliedFix: AppliedFix | null;
+  onApplyReword: (item: CheckResultItem) => void;
+  onApplySource: (
+    item: CheckResultItem,
+    paper: Paper,
+    refStyle: ReferenceStyle,
+    ieeeIndex: number
+  ) => void;
+  onUndoFix: (sentenceId: string) => void;
   getVote: (targetKey: string) => "up" | "down" | null;
   onFeedback: (
     targetType: FeedbackTargetType,
@@ -78,6 +89,10 @@ export function DetailPanel({
   fixingId,
   fixError,
   onRequestFix,
+  appliedFix,
+  onApplyReword,
+  onApplySource,
+  onUndoFix,
   getVote,
   onFeedback,
 }: DetailPanelProps) {
@@ -430,6 +445,10 @@ export function DetailPanel({
                 : null
             }
             onRequestFix={onRequestFix}
+            appliedFix={appliedFix}
+            onApplyReword={onApplyReword}
+            onApplySource={onApplySource}
+            onUndoFix={onUndoFix}
             getVote={getVote}
             onFeedback={onFeedback}
           />

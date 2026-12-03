@@ -13,6 +13,10 @@ import { Header } from "./components/Header";
 import { InputPanel, type InputTab } from "./components/InputPanel";
 import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
 import {
+  createSourceSwapFix,
+  type AppliedFix,
+} from "./utils/applyFixes";
+import {
   getVoteForTarget,
   loadFeedbackEntries,
   recordFeedback,
@@ -21,8 +25,14 @@ import {
   type FeedbackTargetType,
   type FeedbackVote,
 } from "./utils/feedbackStore";
+import type { ReferenceStyle } from "./utils/formatReference";
 import { isFlaggedResult } from "./utils/verdictMeta";
-import type { CheckResponse, JudgeMode } from "./types/api";
+import type {
+  CheckResponse,
+  CheckResultItem,
+  JudgeMode,
+  Paper,
+} from "./types/api";
 
 const LOADING_STEPS = [
   "Extracting cited sentences…",
@@ -55,6 +65,9 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [fixingId, setFixingId] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
+  const [appliedFixes, setAppliedFixes] = useState<Record<string, AppliedFix>>(
+    {}
+  );
 
   // Feedback log (persisted in localStorage for user-testing sessions & CSV export)
   const [feedbackEntries, setFeedbackEntries] = useState<FeedbackEntry[]>(() =>
@@ -83,6 +96,7 @@ export default function App() {
       setResponse(outcome.data);
       setCheckedText(activeTab === "paste" ? text : "");
       setSourceLabel(outcome.source);
+      setAppliedFixes({});
       setInputCollapsed(true);
 
       // Auto-select the first flagged citation (or first citation overall)
@@ -214,6 +228,51 @@ export default function App() {
   function handleClearFeedback() {
     saveFeedbackEntries([]);
     setFeedbackEntries([]);
+  }
+
+  function handleApplyReword(item: CheckResultItem) {
+    if (!item.verdict.reworded_sentence) return;
+    const sid = item.cited_sentence.sentence_id;
+    setAppliedFixes((prev) => ({
+      ...prev,
+      [sid]: {
+        sentenceId: sid,
+        type: "reword",
+        originalSentence: item.cited_sentence.sentence,
+        updatedSentence: item.verdict.reworded_sentence!,
+      },
+    }));
+    handleFeedback(
+      "reword_applied",
+      `reword_applied:${sid}`,
+      `Applied reword (${item.cited_sentence.citation_marker})`,
+      "used"
+    );
+  }
+
+  function handleApplySource(
+    item: CheckResultItem,
+    paper: Paper,
+    refStyle: ReferenceStyle,
+    ieeeIndex: number
+  ) {
+    const sid = item.cited_sentence.sentence_id;
+    const fix = createSourceSwapFix(item, paper, refStyle, ieeeIndex);
+    setAppliedFixes((prev) => ({ ...prev, [sid]: fix }));
+    handleFeedback(
+      "source_swapped",
+      `source_swapped:${sid}`,
+      `Swapped to ${paper.title} (${refStyle})`,
+      "used"
+    );
+  }
+
+  function handleUndoFix(sentenceId: string) {
+    setAppliedFixes((prev) => {
+      const next = { ...prev };
+      delete next[sentenceId];
+      return next;
+    });
   }
 
   return (
@@ -383,6 +442,7 @@ export default function App() {
               activeFilter={activeFilter}
               onFilterChange={handleFilterChange}
               sourceLabel={sourceLabel}
+              appliedFixesCount={Object.keys(appliedFixes).length}
             />
 
             <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
@@ -393,6 +453,7 @@ export default function App() {
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   activeFilter={activeFilter}
+                  appliedFixes={appliedFixes}
                 />
               </div>
 
@@ -407,6 +468,15 @@ export default function App() {
                   fixingId={fixingId}
                   fixError={fixError}
                   onRequestFix={handleRequestFix}
+                  appliedFix={
+                    selectedItem
+                      ? (appliedFixes[selectedItem.cited_sentence.sentence_id] ??
+                        null)
+                      : null
+                  }
+                  onApplyReword={handleApplyReword}
+                  onApplySource={handleApplySource}
+                  onUndoFix={handleUndoFix}
                   getVote={handleGetVote}
                   onFeedback={handleFeedback}
                 />

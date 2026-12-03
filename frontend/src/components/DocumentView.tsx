@@ -2,11 +2,22 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   BookOpen,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
   FileText,
   List,
   Sparkles,
 } from "lucide-react";
 import type { CheckResultItem } from "../types/api";
+import {
+  buildRevisedDocumentText,
+  computeReferenceChanges,
+  downloadTextFile,
+  matchesReferenceLine,
+  type AppliedFix,
+} from "../utils/applyFixes";
 import type { VerdictFilter } from "./SummaryBar";
 import { VERDICT_META } from "../utils/verdictMeta";
 
@@ -16,6 +27,7 @@ interface DocumentViewProps {
   selectedId: string | null;
   onSelect: (sentenceId: string) => void;
   activeFilter: VerdictFilter;
+  appliedFixes: Record<string, AppliedFix>;
 }
 
 type ViewMode = "document" | "list";
@@ -66,6 +78,7 @@ function renderAnnotatedParagraph(
   indexedResults: { item: CheckResultItem; index: number }[],
   selectedId: string | null,
   activeFilter: VerdictFilter,
+  appliedFixes: Record<string, AppliedFix>,
   onSelect: (id: string) => void
 ): ReactNode {
   const spans: TextSpan[] = [];
@@ -88,7 +101,6 @@ function renderAnnotatedParagraph(
     return paragraph;
   }
 
-  // Sort by start offset and drop overlapping duplicates (e.g. multi-citation same sentence)
   spans.sort((a, b) => a.start - b.start);
   const nonOverlapping: TextSpan[] = [];
   let cursor = 0;
@@ -110,35 +122,53 @@ function renderAnnotatedParagraph(
     }
 
     const { item, index } = span;
+    const sid = item.cited_sentence.sentence_id;
+    const applied = appliedFixes[sid];
     const meta = VERDICT_META[item.verdict.label];
-    const isSelected = selectedId === item.cited_sentence.sentence_id;
+    const isSelected = selectedId === sid;
     const matchesFilter =
       activeFilter === "ALL" || item.verdict.label === activeFilter;
 
+    const displaySentence = applied
+      ? applied.updatedSentence
+      : paragraph.slice(span.start, span.end);
+
     nodes.push(
       <button
-        key={item.cited_sentence.sentence_id}
+        key={sid}
         type="button"
-        onClick={() => onSelect(item.cited_sentence.sentence_id)}
+        onClick={() => onSelect(sid)}
         className={`inline text-left rounded-[4px] px-1 py-0.5 border-b-2 transition-all duration-150 cursor-pointer ${
-          meta.highlightBg
-        } ${meta.highlightBorder} ${
+          applied
+            ? "bg-emerald-100/85 hover:bg-emerald-100 border-emerald-600"
+            : `${meta.highlightBg} ${meta.highlightBorder}`
+        } ${
           isSelected
             ? "ring-2 ring-[#171614] ring-offset-1 shadow-xs"
             : ""
         } ${matchesFilter ? "opacity-100" : "opacity-30 hover:opacity-75"}`}
-        title={`${meta.shortTitle} — Click to inspect evidence`}
+        title={
+          applied
+            ? "Fixed in draft — Click to inspect or undo"
+            : `${meta.shortTitle} — Click to inspect evidence`
+        }
       >
-        <span>{paragraph.slice(span.start, span.end)}</span>
-        <sup
-          className={`ml-1 inline-flex items-center justify-center rounded px-1 py-0.5 font-mono text-[10px] font-semibold leading-none align-super ${
-            isSelected
-              ? "bg-[#171614] text-white"
-              : `${meta.badgeBg} ${meta.badgeText} border ${meta.badgeBorder}`
-          }`}
-        >
-          {index + 1}
-        </sup>
+        <span>{displaySentence}</span>
+        {applied ? (
+          <sup className="ml-1 inline-flex items-center gap-0.5 rounded bg-emerald-700 px-1.5 py-0.5 font-sans text-[9.5px] font-semibold leading-none text-white align-super">
+            FIXED ✓
+          </sup>
+        ) : (
+          <sup
+            className={`ml-1 inline-flex items-center justify-center rounded px-1 py-0.5 font-mono text-[10px] font-semibold leading-none align-super ${
+              isSelected
+                ? "bg-[#171614] text-white"
+                : `${meta.badgeBg} ${meta.badgeText} border ${meta.badgeBorder}`
+            }`}
+          >
+            {index + 1}
+          </sup>
+        )}
       </button>
     );
 
@@ -158,8 +188,12 @@ export function DocumentView({
   selectedId,
   onSelect,
   activeFilter,
+  appliedFixes,
 }: DocumentViewProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("document");
+  const [copiedDraft, setCopiedDraft] = useState(false);
+
+  const appliedCount = Object.keys(appliedFixes).length;
 
   const indexedResults = useMemo(
     () => results.map((item, index) => ({ item, index })),
@@ -170,6 +204,11 @@ export function DocumentView({
     () =>
       results.find((r) => r.cited_sentence.sentence_id === selectedId) ?? null,
     [results, selectedId]
+  );
+
+  const { addedReferences, replacedReferences } = useMemo(
+    () => computeReferenceChanges(results, appliedFixes),
+    [results, appliedFixes]
   );
 
   const { bodyParagraphs, referenceHeading, referenceLines, hasMatchedInRaw } =
@@ -190,7 +229,6 @@ export function DocumentView({
       return { ...parsed, hasMatchedInRaw: anyMatched };
     }, [rawText, results]);
 
-  // Fallback paragraphs grouped by paragraph_index (e.g. uploaded PDF/DOCX without raw text)
   const fallbackParagraphGroups = useMemo(() => {
     const groups = new Map<number, { item: CheckResultItem; index: number }[]>();
     for (const entry of indexedResults) {
@@ -209,6 +247,32 @@ export function DocumentView({
       ),
     [indexedResults, activeFilter]
   );
+
+  async function handleCopyRevisedDraft() {
+    const revised = buildRevisedDocumentText(rawText, results, appliedFixes);
+    try {
+      await navigator.clipboard.writeText(revised);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = revised;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedDraft(true);
+    window.setTimeout(() => setCopiedDraft(false), 1800);
+  }
+
+  function handleDownloadRevisedDraft() {
+    const revised = buildRevisedDocumentText(rawText, results, appliedFixes);
+    downloadTextFile(
+      revised,
+      `citecheck_revised_draft_${new Date().toISOString().slice(0, 10)}.txt`
+    );
+  }
 
   return (
     <section className="manuscript-surface rounded-xl overflow-hidden flex flex-col">
@@ -253,11 +317,56 @@ export function DocumentView({
         </div>
       </div>
 
+      {/* Export Fixed Draft Bar (visible as soon as ≥1 fix is applied) */}
+      {appliedCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200/90 bg-emerald-50/85 px-5 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-emerald-950 font-medium">
+            <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+            <span>
+              {appliedCount} {appliedCount === 1 ? "fix" : "fixes"} applied to
+              draft
+              {addedReferences.length > 0 &&
+                ` · ${addedReferences.length} new reference${
+                  addedReferences.length === 1 ? "" : "s"
+                }`}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyRevisedDraft}
+              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-950 transition hover:bg-emerald-50 cursor-pointer"
+            >
+              {copiedDraft ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-700" />
+                  Copied draft
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy revised essay
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadRevisedDraft}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#171614] px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-[#2E2C28] cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download .txt
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Body */}
       {viewMode === "document" ? (
         <div className="px-6 py-7 sm:px-8">
           <p className="mb-5 text-[11px] font-medium uppercase tracking-wider text-stone-400">
-            Click any highlighted citation to inspect evidence &amp; fixes
+            Click any highlighted citation to inspect evidence &amp; apply fixes
           </p>
 
           {hasMatchedInRaw ? (
@@ -269,6 +378,7 @@ export function DocumentView({
                     indexedResults,
                     selectedId,
                     activeFilter,
+                    appliedFixes,
                     onSelect
                   )}
                 </p>
@@ -279,21 +389,24 @@ export function DocumentView({
               {fallbackParagraphGroups.map(([pIdx, entries]) => (
                 <p key={`fp-${pIdx}`} className="space-x-1.5">
                   {entries.map(({ item, index }) => {
+                    const sid = item.cited_sentence.sentence_id;
+                    const applied = appliedFixes[sid];
                     const meta = VERDICT_META[item.verdict.label];
-                    const isSelected =
-                      selectedId === item.cited_sentence.sentence_id;
+                    const isSelected = selectedId === sid;
                     const matchesFilter =
                       activeFilter === "ALL" ||
                       item.verdict.label === activeFilter;
 
                     return (
                       <button
-                        key={item.cited_sentence.sentence_id}
+                        key={sid}
                         type="button"
-                        onClick={() => onSelect(item.cited_sentence.sentence_id)}
+                        onClick={() => onSelect(sid)}
                         className={`inline text-left rounded-[4px] px-1 py-0.5 border-b-2 transition-all duration-150 cursor-pointer ${
-                          meta.highlightBg
-                        } ${meta.highlightBorder} ${
+                          applied
+                            ? "bg-emerald-100/85 hover:bg-emerald-100 border-emerald-600"
+                            : `${meta.highlightBg} ${meta.highlightBorder}`
+                        } ${
                           isSelected
                             ? "ring-2 ring-[#171614] ring-offset-1 shadow-xs"
                             : ""
@@ -303,16 +416,26 @@ export function DocumentView({
                             : "opacity-30 hover:opacity-75"
                         }`}
                       >
-                        <span>{item.cited_sentence.sentence}</span>
-                        <sup
-                          className={`ml-1 inline-flex items-center justify-center rounded px-1 py-0.5 font-mono text-[10px] font-semibold leading-none align-super ${
-                            isSelected
-                              ? "bg-[#171614] text-white"
-                              : `${meta.badgeBg} ${meta.badgeText} border ${meta.badgeBorder}`
-                          }`}
-                        >
-                          {index + 1}
-                        </sup>
+                        <span>
+                          {applied
+                            ? applied.updatedSentence
+                            : item.cited_sentence.sentence}
+                        </span>
+                        {applied ? (
+                          <sup className="ml-1 inline-flex items-center rounded bg-emerald-700 px-1.5 py-0.5 font-sans text-[9.5px] font-semibold leading-none text-white align-super">
+                            FIXED ✓
+                          </sup>
+                        ) : (
+                          <sup
+                            className={`ml-1 inline-flex items-center justify-center rounded px-1 py-0.5 font-mono text-[10px] font-semibold leading-none align-super ${
+                              isSelected
+                                ? "bg-[#171614] text-white"
+                                : `${meta.badgeBg} ${meta.badgeText} border ${meta.badgeBorder}`
+                            }`}
+                          >
+                            {index + 1}
+                          </sup>
+                        )}
                       </button>
                     );
                   })}
@@ -321,37 +444,65 @@ export function DocumentView({
             </article>
           )}
 
-          {/* Reference List Section (softly synced to active citation) */}
-          {referenceLines.length > 0 && (
+          {/* Reference List Section (synced with active citation & auto-updated on source swaps) */}
+          {(referenceLines.length > 0 || addedReferences.length > 0) && (
             <div className="mt-9 border-t border-stone-200 pt-6">
-              <h4 className="font-serif text-sm font-semibold tracking-wide text-stone-700">
-                {referenceHeading || "References"}
-              </h4>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-serif text-sm font-semibold tracking-wide text-stone-700">
+                  {referenceHeading || "References"}
+                </h4>
+                {addedReferences.length > 0 && (
+                  <span className="font-mono text-[10px] text-emerald-700">
+                    Auto-updated
+                  </span>
+                )}
+              </div>
+
               <ul className="mt-3 space-y-2 text-xs leading-relaxed text-stone-500">
                 {referenceLines.map((line, rIdx) => {
+                  const isReplaced = Array.from(replacedReferences).some(
+                    (oldRef) => matchesReferenceLine(line, oldRef)
+                  );
                   const isActiveRef =
+                    !isReplaced &&
                     Boolean(selectedItem?.cited_sentence.reference_raw) &&
-                    line
-                      .toLowerCase()
-                      .includes(
-                        selectedItem!.cited_sentence.reference_raw!
-                          .slice(0, 32)
-                          .toLowerCase()
-                      );
+                    matchesReferenceLine(
+                      line,
+                      selectedItem!.cited_sentence.reference_raw!
+                    );
 
                   return (
                     <li
                       key={`ref-${rIdx}`}
                       className={`rounded-md px-2.5 py-1.5 pl-6 -indent-3.5 transition ${
-                        isActiveRef
-                          ? "bg-amber-50/90 text-[#171614] font-medium ring-1 ring-amber-300/70"
-                          : "hover:bg-stone-50"
+                        isReplaced
+                          ? "bg-stone-100/70 text-stone-400 line-through"
+                          : isActiveRef
+                            ? "bg-amber-50/90 text-[#171614] font-medium ring-1 ring-amber-300/70"
+                            : "hover:bg-stone-50"
                       }`}
                     >
                       {line}
+                      {isReplaced && (
+                        <span className="ml-2 inline-block no-underline rounded bg-stone-200 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-stone-600">
+                          REPLACED
+                        </span>
+                      )}
                     </li>
                   );
                 })}
+
+                {addedReferences.map((newRef, idx) => (
+                  <li
+                    key={`new-ref-${idx}`}
+                    className="rounded-md border border-emerald-200 bg-emerald-50/75 px-2.5 py-1.5 pl-6 -indent-3.5 text-[#171614] font-medium"
+                  >
+                    {newRef}
+                    <span className="ml-2 inline-block rounded bg-emerald-700 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white">
+                      NEW
+                    </span>
+                  </li>
+                ))}
               </ul>
             </div>
           )}
@@ -365,17 +516,20 @@ export function DocumentView({
             </div>
           ) : (
             filteredIndexed.map(({ item, index }) => {
+              const sid = item.cited_sentence.sentence_id;
+              const applied = appliedFixes[sid];
               const meta = VERDICT_META[item.verdict.label];
-              const isSelected = selectedId === item.cited_sentence.sentence_id;
+              const isSelected = selectedId === sid;
               const hasFix = item.fix?.status === "found";
               const hasProblems =
-                !item.paper_match.matched || item.paper_match.problems.length > 0;
+                !item.paper_match.matched ||
+                item.paper_match.problems.length > 0;
 
               return (
                 <button
-                  key={item.cited_sentence.sentence_id}
+                  key={sid}
                   type="button"
-                  onClick={() => onSelect(item.cited_sentence.sentence_id)}
+                  onClick={() => onSelect(sid)}
                   className={`w-full text-left px-5 py-4 transition cursor-pointer flex flex-col gap-2 ${
                     isSelected
                       ? "bg-[#FAF7F0] border-l-[3px] border-l-[#171614]"
@@ -387,15 +541,22 @@ export function DocumentView({
                       <span className="font-mono text-[11px] font-semibold text-stone-400">
                         #{index + 1}
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
-                      >
+                      {applied ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Fixed
+                        </span>
+                      ) : (
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${meta.dotColor}`}
-                        />
-                        {meta.shortTitle}
-                      </span>
-                      {hasProblems && (
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${meta.dotColor}`}
+                          />
+                          {meta.shortTitle}
+                        </span>
+                      )}
+                      {hasProblems && !applied && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 border border-amber-200">
                           <AlertTriangle className="h-3 w-3" />
                           Ref issue
@@ -403,7 +564,7 @@ export function DocumentView({
                       )}
                     </div>
 
-                    {hasFix && (
+                    {hasFix && !applied && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800">
                         <Sparkles className="h-3 w-3 text-amber-600" />
                         Fix ready
@@ -412,17 +573,21 @@ export function DocumentView({
                   </div>
 
                   <p className="font-serif text-[15px] leading-relaxed text-[#171614]">
-                    {item.cited_sentence.sentence}
+                    {applied
+                      ? applied.updatedSentence
+                      : item.cited_sentence.sentence}
                   </p>
 
                   <p className="text-xs text-stone-500 truncate">
-                    {item.paper_match.paper
-                      ? `${item.paper_match.paper.title}${
-                          item.paper_match.paper.year
-                            ? ` (${item.paper_match.paper.year})`
-                            : ""
-                        }`
-                      : "Source not matched in scholarly databases"}
+                    {applied?.newPaperTitle
+                      ? `Swapped to: ${applied.newPaperTitle}`
+                      : item.paper_match.paper
+                        ? `${item.paper_match.paper.title}${
+                            item.paper_match.paper.year
+                              ? ` (${item.paper_match.paper.year})`
+                              : ""
+                          }`
+                        : "Source not matched in scholarly databases"}
                   </p>
                 </button>
               );
