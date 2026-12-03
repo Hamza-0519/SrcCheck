@@ -24,7 +24,7 @@ export function SummaryBar({
   return (
     <section
       aria-label="Citation verdict summary"
-      className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-xs"
+      className="paper-card rounded-xl p-5"
     >
       {/* Top Row: Headline count + Fixes Ready Pill */}
       <div className="flex flex-wrap items-center justify-between gap-3">

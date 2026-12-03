@@ -113,7 +113,7 @@ export function InputPanel({
   }
 
   return (
-    <section className="rounded-xl border border-stone-200/90 bg-white shadow-xs">
+    <section className="paper-card rounded-xl overflow-hidden">
       {/* Top Toolbar: Input Mode Tabs + Sample Shortcut */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 px-5 py-3">
         <div className="inline-flex rounded-lg bg-stone-100 p-0.5 text-xs font-medium">
