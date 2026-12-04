@@ -3,17 +3,20 @@ import {
   AlertCircle,
   BookCheck,
   Check,
+  CheckCircle2,
   Copy,
   ExternalLink,
   Info,
   Loader2,
   PenLine,
+  RotateCcw,
   Search,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
-import type { CheckResultItem } from "../types/api";
+import type { CheckResultItem, Paper } from "../types/api";
+import type { AppliedFix } from "../utils/applyFixes";
 import type {
   FeedbackTargetType,
   FeedbackVote,
@@ -28,6 +31,15 @@ interface FixItPanelProps {
   fixing: boolean;
   fixError: string | null;
   onRequestFix: (sentenceId: string) => void;
+  appliedFix: AppliedFix | null;
+  onApplyReword: (item: CheckResultItem) => void;
+  onApplySource: (
+    item: CheckResultItem,
+    paper: Paper,
+    refStyle: ReferenceStyle,
+    ieeeIndex: number
+  ) => void;
+  onUndoFix: (sentenceId: string) => void;
   getVote: (targetKey: string) => "up" | "down" | null;
   onFeedback: (
     targetType: FeedbackTargetType,
@@ -44,13 +56,17 @@ export function FixItPanel({
   fixing,
   fixError,
   onRequestFix,
+  appliedFix,
+  onApplyReword,
+  onApplySource,
+  onUndoFix,
   getVote,
   onFeedback,
 }: FixItPanelProps) {
   const hasReword = Boolean(item.verdict.reworded_sentence);
-  const sources = item.fix.alternative_sources ?? [];
-  const hasSources = item.fix.status === "found" && sources.length > 0;
-  const wasSkipped = item.fix.status === "skipped";
+  const sources = item.fix?.alternative_sources ?? [];
+  const hasSources = item.fix?.status === "found" && sources.length > 0;
+  const wasSkipped = !item.fix || item.fix.status === "skipped";
 
   const [activeTab, setActiveTab] = useState<FixTab>(
     hasSources ? "sources" : "reword"
@@ -61,12 +77,17 @@ export function FixItPanel({
   // Choose the most helpful default tab whenever the selected citation changes
   useEffect(() => {
     setActiveTab(
-      item.fix.status === "found" && item.fix.alternative_sources.length > 0
+      item.fix?.status === "found" &&
+        (item.fix.alternative_sources?.length ?? 0) > 0
         ? "sources"
         : "reword"
     );
     setCopiedKey(null);
-  }, [item.cited_sentence.sentence_id, item.fix.status, item.fix.alternative_sources.length]);
+  }, [
+    item.cited_sentence.sentence_id,
+    item.fix?.status,
+    item.fix?.alternative_sources?.length,
+  ]);
 
   async function handleCopy(text: string, key: string) {
     try {
@@ -153,6 +174,28 @@ export function FixItPanel({
         </div>
       </div>
 
+      {/* Applied Banner + Undo */}
+      {appliedFix && (
+        <div className="flex items-center justify-between gap-2 border-b border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs text-emerald-900">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+            <span className="truncate font-medium">
+              {appliedFix.type === "reword"
+                ? "Reword applied to your draft"
+                : `Swapped to ${appliedFix.newMarker ?? "verified source"} & updated references`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onUndoFix(item.cited_sentence.sentence_id)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-900 hover:bg-emerald-50 cursor-pointer"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Undo
+          </button>
+        </div>
+      )}
+
       {/* Tab Body */}
       <div className="p-4">
         {activeTab === "reword" ? (
@@ -170,35 +213,53 @@ export function FixItPanel({
 
               {/* After */}
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/55 px-3.5 py-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800">
                     Suggested honest reword
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleCopy(item.verdict.reworded_sentence!, "reword");
-                      onFeedback(
-                        "reword_copied",
-                        `reword_copied:${item.cited_sentence.sentence_id}`,
-                        "Copied reworded sentence",
-                        "used"
-                      );
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-900 transition hover:bg-emerald-50 cursor-pointer"
-                  >
-                    {copiedKey === "reword" ? (
-                      <>
-                        <Check className="h-3 w-3 text-emerald-700" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        Copy sentence
-                      </>
-                    )}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleCopy(item.verdict.reworded_sentence!, "reword");
+                        onFeedback(
+                          "reword_copied",
+                          `reword_copied:${item.cited_sentence.sentence_id}`,
+                          "Copied reworded sentence",
+                          "used"
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-900 transition hover:bg-emerald-50 cursor-pointer"
+                    >
+                      {copiedKey === "reword" ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-700" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onApplyReword(item)}
+                      disabled={appliedFix?.type === "reword"}
+                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                        appliedFix?.type === "reword"
+                          ? "bg-emerald-700 text-white cursor-default"
+                          : "bg-[#171614] text-white hover:bg-[#2E2C28]"
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3 w-3" />
+                      {appliedFix?.type === "reword"
+                        ? "Applied ✓"
+                        : "Apply to essay"}
+                    </button>
+                  </div>
                 </div>
 
                 <p className="mt-1.5 font-serif text-[15px] leading-relaxed text-[#171614]">
@@ -301,7 +362,7 @@ export function FixItPanel({
               <>
                 {/* Search Query + Citation Format Toggle */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  {item.fix.search_query ? (
+                  {item.fix?.search_query ? (
                     <span className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
                       <Search className="h-3 w-3 text-stone-400" />
                       <span className="font-mono text-[10.5px] text-stone-600">
@@ -410,12 +471,12 @@ export function FixItPanel({
                           </div>
                         )}
 
-                        {/* Formatted Reference + Copy Button + 👍/👎 Feedback */}
+                        {/* Formatted Reference + Copy & Use Source Buttons + 👍/👎 Feedback */}
                         <div className="space-y-2 border-t border-stone-100 pt-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="truncate font-mono text-[10px] text-stone-400">
-                              {formattedRef}
-                            </p>
+                          <p className="truncate font-mono text-[10px] text-stone-400">
+                            {formattedRef}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => {
@@ -441,6 +502,29 @@ export function FixItPanel({
                                 </>
                               )}
                             </button>
+
+                            {(() => {
+                              const isThisApplied =
+                                appliedFix?.type === "swap_source" &&
+                                appliedFix.newPaperTitle === paper.title;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onApplySource(item, paper, refStyle, idx + 1)
+                                  }
+                                  disabled={isThisApplied}
+                                  className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                                    isThisApplied
+                                      ? "bg-emerald-700 text-white cursor-default"
+                                      : "bg-[#171614] text-white hover:bg-[#2E2C28]"
+                                  }`}
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  {isThisApplied ? "Applied ✓" : "Use this source"}
+                                </button>
+                              );
+                            })()}
                           </div>
 
                           {(() => {

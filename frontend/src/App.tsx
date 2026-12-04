@@ -11,7 +11,12 @@ import { DetailPanel } from "./components/DetailPanel";
 import { DocumentView } from "./components/DocumentView";
 import { Header } from "./components/Header";
 import { InputPanel, type InputTab } from "./components/InputPanel";
+import { MascotChat } from "./components/MascotChat";
 import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
+import {
+  createSourceSwapFix,
+  type AppliedFix,
+} from "./utils/applyFixes";
 import {
   getVoteForTarget,
   loadFeedbackEntries,
@@ -21,8 +26,14 @@ import {
   type FeedbackTargetType,
   type FeedbackVote,
 } from "./utils/feedbackStore";
+import type { ReferenceStyle } from "./utils/formatReference";
 import { isFlaggedResult } from "./utils/verdictMeta";
-import type { CheckResponse, JudgeMode } from "./types/api";
+import type {
+  CheckResponse,
+  CheckResultItem,
+  JudgeMode,
+  Paper,
+} from "./types/api";
 
 const LOADING_STEPS = [
   "Extracting cited sentences…",
@@ -55,6 +66,9 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [fixingId, setFixingId] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
+  const [appliedFixes, setAppliedFixes] = useState<Record<string, AppliedFix>>(
+    {}
+  );
 
   // Feedback log (persisted in localStorage for user-testing sessions & CSV export)
   const [feedbackEntries, setFeedbackEntries] = useState<FeedbackEntry[]>(() =>
@@ -83,6 +97,7 @@ export default function App() {
       setResponse(outcome.data);
       setCheckedText(activeTab === "paste" ? text : "");
       setSourceLabel(outcome.source);
+      setAppliedFixes({});
       setInputCollapsed(true);
 
       // Auto-select the first flagged citation (or first citation overall)
@@ -166,7 +181,7 @@ export default function App() {
             : r
         );
         const fixesFound = updatedResults.filter(
-          (r) => r.fix.status === "found"
+          (r) => r.fix?.status === "found"
         ).length;
         return {
           ...prev,
@@ -214,6 +229,51 @@ export default function App() {
   function handleClearFeedback() {
     saveFeedbackEntries([]);
     setFeedbackEntries([]);
+  }
+
+  function handleApplyReword(item: CheckResultItem) {
+    if (!item.verdict.reworded_sentence) return;
+    const sid = item.cited_sentence.sentence_id;
+    setAppliedFixes((prev) => ({
+      ...prev,
+      [sid]: {
+        sentenceId: sid,
+        type: "reword",
+        originalSentence: item.cited_sentence.sentence,
+        updatedSentence: item.verdict.reworded_sentence!,
+      },
+    }));
+    handleFeedback(
+      "reword_applied",
+      `reword_applied:${sid}`,
+      `Applied reword (${item.cited_sentence.citation_marker})`,
+      "used"
+    );
+  }
+
+  function handleApplySource(
+    item: CheckResultItem,
+    paper: Paper,
+    refStyle: ReferenceStyle,
+    ieeeIndex: number
+  ) {
+    const sid = item.cited_sentence.sentence_id;
+    const fix = createSourceSwapFix(item, paper, refStyle, ieeeIndex);
+    setAppliedFixes((prev) => ({ ...prev, [sid]: fix }));
+    handleFeedback(
+      "source_swapped",
+      `source_swapped:${sid}`,
+      `Swapped to ${paper.title} (${refStyle})`,
+      "used"
+    );
+  }
+
+  function handleUndoFix(sentenceId: string) {
+    setAppliedFixes((prev) => {
+      const next = { ...prev };
+      delete next[sentenceId];
+      return next;
+    });
   }
 
   return (
@@ -324,6 +384,7 @@ export default function App() {
               </div>
             )}
             <InputPanel
+              useMock={useMock}
               text={text}
               onTextChange={setText}
               file={file}
@@ -343,12 +404,34 @@ export default function App() {
 
         {/* Friendly Error Banner */}
         {error && (
-          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3.5 text-sm text-red-900">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-            <div>
-              <p className="font-medium">Could not complete citation check</p>
-              <p className="mt-0.5 text-xs text-red-800/90">{error}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3.5 text-sm text-red-900">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <div>
+                <p className="font-medium">Could not complete citation check</p>
+                <p className="mt-0.5 text-xs text-red-800/90">{error}</p>
+                {!useMock && (
+                  <p className="mt-1 text-[11px] text-red-800/75">
+                    Make sure FastAPI is running at{" "}
+                    <code className="font-mono">{backendUrl}</code> (
+                    <code className="font-mono">uvicorn backend.api:app --reload</code>
+                    ), or switch to Mock Mode.
+                  </p>
+                )}
+              </div>
             </div>
+            {!useMock && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUseMock(true);
+                  setError(null);
+                }}
+                className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 hover:bg-red-50 cursor-pointer"
+              >
+                Switch to Mock Mode
+              </button>
+            )}
           </div>
         )}
 
@@ -360,6 +443,7 @@ export default function App() {
               activeFilter={activeFilter}
               onFilterChange={handleFilterChange}
               sourceLabel={sourceLabel}
+              appliedFixesCount={Object.keys(appliedFixes).length}
             />
 
             <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
@@ -370,6 +454,7 @@ export default function App() {
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   activeFilter={activeFilter}
+                  appliedFixes={appliedFixes}
                 />
               </div>
 
@@ -384,6 +469,15 @@ export default function App() {
                   fixingId={fixingId}
                   fixError={fixError}
                   onRequestFix={handleRequestFix}
+                  appliedFix={
+                    selectedItem
+                      ? (appliedFixes[selectedItem.cited_sentence.sentence_id] ??
+                        null)
+                      : null
+                  }
+                  onApplyReword={handleApplyReword}
+                  onApplySource={handleApplySource}
+                  onUndoFix={handleUndoFix}
                   getVote={handleGetVote}
                   onFeedback={handleFeedback}
                 />
@@ -392,6 +486,18 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* Grounded Mascot Citation Chatbot */}
+      <MascotChat
+        selectedItem={selectedItem}
+        isSelectedFixed={
+          selectedItem
+            ? Boolean(appliedFixes[selectedItem.cited_sentence.sentence_id])
+            : false
+        }
+        useMock={useMock}
+        backendUrl={backendUrl}
+      />
 
       {/* Ethics & Accuracy Disclaimer */}
       <footer className="border-t border-stone-200/80 bg-[#FAF9F6]/90 py-5">

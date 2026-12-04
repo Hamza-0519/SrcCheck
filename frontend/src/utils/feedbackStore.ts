@@ -5,7 +5,9 @@ export type FeedbackTargetType =
   | "reword"
   | "alternative_source"
   | "reword_copied"
-  | "reference_copied";
+  | "reference_copied"
+  | "reword_applied"
+  | "source_swapped";
 
 export type FeedbackVote = "up" | "down" | "used";
 

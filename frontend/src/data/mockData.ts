@@ -1,5 +1,31 @@
 import type { CheckResponse } from "../types/api";
 
+/** Real published papers (mirrors data/mocks/real_assignment.txt) for Live API testing & demos. */
+export const REAL_SAMPLE_INPUT_TEXT = `Social Media, Learning and Student Wellbeing
+
+Many studies have looked at how screen time affects young people. Limiting social media use to about 30 minutes a day reduces loneliness and depression (Hunt et al., 2018). Kross et al. (2013) showed that Facebook use causes depression in all young adults. They also found that talking to people directly predicted lower well-being (Kross et al., 2013).
+
+Adolescents who spend more time on screens report more mental health problems (Twenge et al., 2018). Twenge et al. (2018) proved that smartphones are the main cause of teenage suicide.
+
+Teaching methods matter too. Students in traditional lectures are about 1.5 times more likely to fail than students in active learning classes (Freeman et al., 2014). Active learning also improves students' mental health (Freeman et al., 2014).
+
+Tools that check claims against sources are now being built. SciFact is a dataset of about 1,400 expert-written scientific claims (Wadden et al., 2020). Deep learning has transformed speech and image recognition (LeCun et al., 2015).
+
+References
+
+Freeman, S., Eddy, S. L., McDonough, M., Smith, M. K., Okoroafor, N., Jordt, H., & Wenderoth, M. P. (2014). Active learning increases student performance in science, engineering, and mathematics. Proceedings of the National Academy of Sciences, 111(23), 8410–8415.
+
+Hunt, M. G., Marx, R., Lipson, C., & Young, J. (2018). No more FOMO: Limiting social media decreases loneliness and depression. Journal of Social and Clinical Psychology, 37(10), 751–768. https://doi.org/10.1521/jscp.2018.37.10.751
+
+Kross, E., Verduyn, P., Demiralp, E., Park, J., Lee, D. S., Lin, N., Shablack, H., Jonides, J., & Ybarra, O. (2013). Facebook use predicts declines in subjective well-being in young adults. PLoS ONE, 8(8), e69841.
+
+LeCun, Y., Bengio, Y., & Hinton, G. (2015). Deep learning. Nature, 521(7553), 436–444. https://doi.org/10.1038/nature14539
+
+Twenge, J. M., Joiner, T. E., Rogers, M. L., & Martin, G. N. (2018). Increases in depressive symptoms, suicide-related outcomes, and suicide rates among U.S. adolescents after 2010 and links to increased new media screen time. Clinical Psychological Science, 6(1), 3–17. https://doi.org/10.1177/2167702617723376
+
+Wadden, D., Lin, S., Lo, K., Wang, L. L., van Zuylen, M., Cohan, A., & Hajishirzi, H. (2020). Fact or fiction: Verifying scientific claims. In Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (pp. 7534–7550).`;
+
+/** Synthetic placeholder essay matching MOCK_CHECK_RESPONSE when Mock Mode is enabled. */
 export const SAMPLE_INPUT_TEXT = `Recent studies have examined how daily routines and digital habits affect student wellbeing. Regular physical exercise is associated with lower stress levels among university students (Tan, 2020). By contrast, screen habits are often blamed for declining mental health, and researchers frequently claim that social media use increases anxiety among teenagers (Lee, 2021). Short daily mindfulness sessions prove that exam anxiety can be completely eliminated (Patel, 2019).
 
 Alongside wellbeing interventions, students also rely on nutrition and peer learning strategies during exam periods. Drinking green tea twice a day doubles memory retention during revision weeks (Chen, 2022). In technical degrees, peer-led study groups improve long-term retention in introductory programming courses (Gomez, 2018).
