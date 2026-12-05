@@ -87,16 +87,16 @@ export function CompareVerdictView({
 
       <div className="grid gap-2.5 sm:grid-cols-2">
         <JudgeMiniCard
-          title="Fast (LLM)"
-          subtitle="5-class"
-          icon={Zap}
-          verdict={llmVerdict}
-        />
-        <JudgeMiniCard
-          title="Private (NLI)"
-          subtitle="Local 3-class"
+          title="CiteCheck AI"
+          subtitle="Private · 100% Local"
           icon={Lock}
           verdict={nliVerdict}
+        />
+        <JudgeMiniCard
+          title="Gemini (Baseline)"
+          subtitle="Cloud LLM"
+          icon={Zap}
+          verdict={llmVerdict}
         />
       </div>
     </div>
