@@ -7,19 +7,18 @@ import {
   Send,
   Sparkles,
   X,
-  Zap,
 } from "lucide-react";
 import { sendChatMessage } from "../api/client";
 import type {
   ChatContext,
   ChatMessage,
-  ChatMode,
   CheckResultItem,
 } from "../types/api";
 import { VERDICT_META } from "../utils/verdictMeta";
 import { CitoMascotSvg, type MascotMood } from "./CitoMascotSvg";
 
 interface MascotChatProps {
+  documentId: string | null;
   selectedItem: CheckResultItem | null;
   isSelectedFixed: boolean;
   useMock: boolean;
@@ -116,21 +115,21 @@ function formatModelBadge(
 ): string {
   const name =
     modelUsed === "local_lora"
-      ? "Our Local AI"
+      ? "CiteCheck AI · Local"
       : modelUsed === "llm"
-        ? "LLM"
+        ? "Cloud fallback"
         : "Grounded preview";
   return grounded ? `${name} · Grounded` : name;
 }
 
 export function MascotChat({
+  documentId,
   selectedItem,
   isSelectedFixed,
   useMock,
   backendUrl,
 }: MascotChatProps) {
   const [open, setOpen] = useState(false);
-  const [chatMode, setChatMode] = useState<ChatMode>("local");
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState<UiChatMessage[]>([]);
@@ -141,6 +140,21 @@ export function MascotChat({
     () => getStarterPrompts(selectedItem),
     [selectedItem]
   );
+
+  // Reset chat thread when a new assignment is checked
+  useEffect(() => {
+    setMessages([]);
+  }, [documentId]);
+
+  // Allow Escape key to close the chat drawer
+  useEffect(() => {
+    if (!open) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
 
   // Auto-scroll to newest message
   useEffect(() => {
@@ -173,7 +187,7 @@ export function MascotChat({
           question,
           context: buildChatContext(selectedItem),
           history: historyPayload,
-          mode: chatMode,
+          mode: "local",
         },
         { useMock, backendUrl }
       );
@@ -297,35 +311,14 @@ export function MascotChat({
               </span>
             )}
 
-            {/* Local AI vs LLM Switcher */}
-            <div className="inline-flex shrink-0 rounded-md border border-stone-200 bg-stone-50 p-0.5 text-[10px] font-medium">
-              <button
-                type="button"
-                onClick={() => setChatMode("local")}
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition cursor-pointer ${
-                  chatMode === "local"
-                    ? "bg-[#171614] text-white"
-                    : "text-stone-600 hover:text-[#171614]"
-                }`}
-                title="Use our fine-tuned private model"
-              >
-                <Lock className="h-2.5 w-2.5" />
-                Local
-              </button>
-              <button
-                type="button"
-                onClick={() => setChatMode("llm")}
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition cursor-pointer ${
-                  chatMode === "llm"
-                    ? "bg-[#171614] text-white"
-                    : "text-stone-600 hover:text-[#171614]"
-                }`}
-                title="Use LLM fallback"
-              >
-                <Zap className="h-2.5 w-2.5" />
-                LLM
-              </button>
-            </div>
+            {/* Private Local AI Pill */}
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2 py-0.5 text-[10px] font-medium text-emerald-900"
+              title="Powered by our fine-tuned private coach model"
+            >
+              <Lock className="h-2.5 w-2.5 text-emerald-700" />
+              Private AI
+            </span>
           </div>
 
           {/* Message Thread */}

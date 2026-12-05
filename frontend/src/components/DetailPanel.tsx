@@ -10,6 +10,7 @@ import {
   FileCheck2,
   FileLock2,
   Lightbulb,
+  Lock,
   Quote,
   ThumbsDown,
   ThumbsUp,
@@ -125,8 +126,14 @@ export function DetailPanel({
   );
   const paper = item.paper_match.paper;
   const evidenceItems = item.evidence.evidence ?? [];
-  const topEvidence = evidenceItems[0];
-  const extraEvidence = evidenceItems.slice(1);
+  const quoteText = item.verdict.evidence_quote?.trim() ?? "";
+  const matchedEvidence =
+    (quoteText
+      ? evidenceItems.find((e) => e.text.trim() === quoteText)
+      : undefined) ?? evidenceItems[0];
+  const extraEvidence = quoteText
+    ? evidenceItems.filter((e) => e.text.trim() !== quoteText)
+    : evidenceItems.slice(1);
   const flagged = isFlaggedResult(item);
 
   const paperUrl = paper?.open_access_url
@@ -183,9 +190,16 @@ export function DetailPanel({
                 {meta.shortTitle}
               </span>
 
-              <span className="rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-stone-600">
-                Judge: {item.verdict.judge}
-              </span>
+              {item.verdict.judge === "nli" ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2 py-0.5 text-[10px] font-medium text-emerald-900">
+                  <Lock className="h-2.5 w-2.5 text-emerald-700" />
+                  CiteCheck AI · Local
+                </span>
+              ) : (
+                <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
+                  Gemini · Cloud
+                </span>
+              )}
             </div>
 
             <p className="text-xs text-stone-500">{meta.description}</p>
@@ -285,16 +299,27 @@ export function DetailPanel({
 
         {/* Quoted Evidence from the Paper */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
               <Quote className="h-3.5 w-3.5" />
               Quoted evidence
             </h4>
-            {topEvidence && (
-              <span className="font-mono text-[10px] text-stone-400">
-                {topEvidence.source === "full_text" ? "Full text" : "Abstract"} ·{" "}
-                {Math.round(topEvidence.score * 100)}% relevance
-              </span>
+            {matchedEvidence && (
+              <div className="inline-flex items-center gap-1.5">
+                {matchedEvidence.source === "full_text" ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                    <FileCheck2 className="h-2.5 w-2.5" />
+                    Full-text PDF
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
+                    Abstract
+                  </span>
+                )}
+                <span className="font-mono text-[10px] text-stone-400">
+                  {Math.round(matchedEvidence.score * 100)}% match
+                </span>
+              </div>
             )}
           </div>
 
@@ -439,11 +464,7 @@ export function DetailPanel({
           <FixItPanel
             item={item}
             fixing={fixingId === item.cited_sentence.sentence_id}
-            fixError={
-              fixingId === null || fixingId === item.cited_sentence.sentence_id
-                ? fixError
-                : null
-            }
+            fixError={fixError}
             onRequestFix={onRequestFix}
             appliedFix={appliedFix}
             onApplyReword={onApplyReword}
