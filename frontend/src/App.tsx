@@ -19,9 +19,13 @@ import { DetailPanel } from "./components/DetailPanel";
 import { DocumentView } from "./components/DocumentView";
 import { Header } from "./components/Header";
 import { InputPanel, type InputTab } from "./components/InputPanel";
-import { MascotChat } from "./components/MascotChat";
+import {
+  MascotChat,
+  type ExternalAskTrigger,
+} from "./components/MascotChat";
 import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
 import {
+  buildRevisedDocumentText,
   createSourceSwapFix,
   type AppliedFix,
 } from "./utils/applyFixes";
@@ -83,6 +87,8 @@ export default function App() {
   const [appliedFixes, setAppliedFixes] = useState<Record<string, AppliedFix>>(
     {}
   );
+  const [externalAskTrigger, setExternalAskTrigger] =
+    useState<ExternalAskTrigger | null>(null);
 
   // Feedback log (persisted in localStorage for user-testing sessions & CSV export)
   const [feedbackEntries, setFeedbackEntries] = useState<FeedbackEntry[]>(() =>
@@ -222,18 +228,19 @@ export default function App() {
     targetType: FeedbackTargetType,
     targetKey: string,
     targetLabel: string,
-    vote: FeedbackVote
+    vote: FeedbackVote,
+    targetItem: CheckResultItem | null = selectedItem
   ) {
-    if (!response || !selectedItem) return;
+    if (!response || !targetItem) return;
     setFeedbackEntries((prev) =>
       recordFeedback(prev, {
         document_id: response.document_id,
-        sentence_id: selectedItem.cited_sentence.sentence_id,
+        sentence_id: targetItem.cited_sentence.sentence_id,
         target_type: targetType,
         target_key: targetKey,
         target_label: targetLabel,
         vote,
-        verdict_label: selectedItem.verdict.label,
+        verdict_label: targetItem.verdict.label,
         judge: checkedJudge,
       })
     );
@@ -265,7 +272,8 @@ export default function App() {
       "reword_applied",
       `reword_applied:${sid}`,
       `Applied reword (${item.cited_sentence.citation_marker})`,
-      "used"
+      "used",
+      item
     );
   }
 
@@ -282,7 +290,8 @@ export default function App() {
       "source_swapped",
       `source_swapped:${sid}`,
       `Swapped to ${paper.title} (${refStyle})`,
-      "used"
+      "used",
+      item
     );
   }
 
@@ -292,6 +301,33 @@ export default function App() {
       delete next[sentenceId];
       return next;
     });
+  }
+
+  function handleAskCitoFromDetail(item: CheckResultItem) {
+    setSelectedId(item.cited_sentence.sentence_id);
+    const prompt =
+      item.verdict.label === "SUPPORTS"
+        ? "What exact evidence backs my sentence and are there any caveats?"
+        : item.verdict.label === "CANT_TELL"
+          ? "Why couldn't CiteCheck verify this citation and what should I check manually?"
+          : "Why was this citation flagged and how should I fix it?";
+    setExternalAskTrigger({ id: Date.now(), prompt });
+  }
+
+  async function handleCopyRevisedDraft() {
+    const revised = buildRevisedDocumentText(checkedText, results, appliedFixes);
+    try {
+      await navigator.clipboard.writeText(revised);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = revised;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
   }
 
   const flaggedCount = useMemo(
@@ -546,6 +582,7 @@ export default function App() {
                       onApplyReword={handleApplyReword}
                       onApplySource={handleApplySource}
                       onUndoFix={handleUndoFix}
+                      onAskCito={handleAskCitoFromDetail}
                       getVote={handleGetVote}
                       onFeedback={handleFeedback}
                     />
@@ -557,15 +594,19 @@ export default function App() {
         )}
       </main>
 
-      {/* Grounded Mascot Citation Chatbot */}
+      {/* Interactive Grounded Mascot Citation Copilot */}
       <MascotChat
         documentId={response?.document_id ?? null}
+        loading={loading}
+        loadingStep={loadingStep}
+        results={results}
         selectedItem={selectedItem}
-        isSelectedFixed={
-          selectedItem
-            ? Boolean(appliedFixes[selectedItem.cited_sentence.sentence_id])
-            : false
-        }
+        appliedFixes={appliedFixes}
+        onSelectCitation={setSelectedId}
+        onApplyReword={handleApplyReword}
+        onApplySource={handleApplySource}
+        onCopyRevisedDraft={handleCopyRevisedDraft}
+        externalAskTrigger={externalAskTrigger}
         useMock={useMock}
         backendUrl={backendUrl}
       />

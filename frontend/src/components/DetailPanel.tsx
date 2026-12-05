@@ -11,6 +11,7 @@ import {
   FileLock2,
   Lightbulb,
   Lock,
+  MessageCircle,
   Quote,
   ThumbsDown,
   ThumbsUp,
@@ -45,6 +46,7 @@ interface DetailPanelProps {
     ieeeIndex: number
   ) => void;
   onUndoFix: (sentenceId: string) => void;
+  onAskCito: (item: CheckResultItem) => void;
   getVote: (targetKey: string) => "up" | "down" | null;
   onFeedback: (
     targetType: FeedbackTargetType,
@@ -94,6 +96,7 @@ export function DetailPanel({
   onApplyReword,
   onApplySource,
   onUndoFix,
+  onAskCito,
   getVote,
   onFeedback,
 }: DetailPanelProps) {
@@ -232,12 +235,23 @@ export function DetailPanel({
           </p>
         </div>
 
-        {/* Coaching Explanation + Verdict 👍/👎 Feedback */}
+        {/* Coaching Explanation + Inline Ask Cito + Verdict 👍/👎 Feedback */}
         <div className="rounded-lg border border-stone-200/90 bg-white p-3.5 shadow-2xs space-y-3">
           <div>
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
-              Why this verdict
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
+                Why this verdict
+              </div>
+              <button
+                type="button"
+                onClick={() => onAskCito(item)}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-200/90 bg-amber-50/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-950 transition hover:border-amber-400 hover:bg-amber-100/80 cursor-pointer"
+                title="Open Cito to discuss this citation"
+              >
+                <MessageCircle className="h-3 w-3 text-amber-700" />
+                Ask Cito
+              </button>
             </div>
             <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
               {item.verdict.explanation}
