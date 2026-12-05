@@ -66,113 +66,200 @@ function splitBodyAndReferences(rawText: string): {
   return { bodyParagraphs, referenceHeading, referenceLines };
 }
 
-interface TextSpan {
-  start: number;
-  end: number;
+interface IndexedEntry {
   item: CheckResultItem;
   index: number;
 }
 
+interface TextSpanGroup {
+  start: number;
+  end: number;
+  entries: IndexedEntry[];
+}
+
+const VERDICT_SEVERITY: Record<string, number> = {
+  CONTRADICTS: 5,
+  OVERSTATES: 4,
+  NOT_MENTIONED: 3,
+  CANT_TELL: 2,
+  SUPPORTS: 1,
+};
+
+function findSentenceRange(
+  haystack: string,
+  needle: string
+): { start: number; end: number } | null {
+  const trimmed = needle.trim();
+  if (!trimmed) return null;
+  const exactPos = haystack.indexOf(trimmed);
+  if (exactPos !== -1) {
+    return { start: exactPos, end: exactPos + trimmed.length };
+  }
+  // Whitespace-tolerant fallback for soft line breaks or double spaces
+  const escaped = trimmed
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\s+/g, "\\s+");
+  try {
+    const match = new RegExp(escaped).exec(haystack);
+    if (match) {
+      return { start: match.index, end: match.index + match[0].length };
+    }
+  } catch {
+    // Ignore malformed regex
+  }
+  return null;
+}
+
 function renderAnnotatedParagraph(
   paragraph: string,
-  indexedResults: { item: CheckResultItem; index: number }[],
+  indexedResults: IndexedEntry[],
   selectedId: string | null,
   activeFilter: VerdictFilter,
   appliedFixes: Record<string, AppliedFix>,
   onSelect: (id: string) => void
 ): ReactNode {
-  const spans: TextSpan[] = [];
+  const groupMap = new Map<string, TextSpanGroup>();
 
   for (const entry of indexedResults) {
-    const needle = entry.item.cited_sentence.sentence.trim();
-    if (!needle) continue;
-    const pos = paragraph.indexOf(needle);
-    if (pos !== -1) {
-      spans.push({
-        start: pos,
-        end: pos + needle.length,
-        item: entry.item,
-        index: entry.index,
-      });
+    const range = findSentenceRange(
+      paragraph,
+      entry.item.cited_sentence.sentence
+    );
+    if (!range) continue;
+    const key = `${range.start}:${range.end}`;
+    const existing = groupMap.get(key);
+    if (existing) {
+      existing.entries.push(entry);
+    } else {
+      groupMap.set(key, { start: range.start, end: range.end, entries: [entry] });
     }
   }
 
-  if (spans.length === 0) {
+  const groups = Array.from(groupMap.values());
+  if (groups.length === 0) {
     return paragraph;
   }
 
-  spans.sort((a, b) => a.start - b.start);
-  const nonOverlapping: TextSpan[] = [];
+  groups.sort((a, b) => a.start - b.start);
+  const nonOverlapping: TextSpanGroup[] = [];
   let cursor = 0;
-  for (const span of spans) {
-    if (span.start >= cursor) {
-      nonOverlapping.push(span);
-      cursor = span.end;
+  for (const group of groups) {
+    if (group.start >= cursor) {
+      nonOverlapping.push(group);
+      cursor = group.end;
     }
   }
 
   const nodes: ReactNode[] = [];
   let pos = 0;
 
-  for (const span of nonOverlapping) {
-    if (span.start > pos) {
+  for (const group of nonOverlapping) {
+    if (group.start > pos) {
       nodes.push(
-        <span key={`plain-${pos}`}>{paragraph.slice(pos, span.start)}</span>
+        <span key={`plain-${pos}`}>{paragraph.slice(pos, group.start)}</span>
       );
     }
 
-    const { item, index } = span;
-    const sid = item.cited_sentence.sentence_id;
-    const applied = appliedFixes[sid];
-    const meta = VERDICT_META[item.verdict.label];
-    const isSelected = selectedId === sid;
-    const matchesFilter =
-      activeFilter === "ALL" || item.verdict.label === activeFilter;
+    const activeEntry =
+      group.entries.find(
+        (e) => e.item.cited_sentence.sentence_id === selectedId
+      ) ??
+      group.entries.reduce((best, curr) => {
+        const bestSev = VERDICT_SEVERITY[best.item.verdict.label] ?? 0;
+        const currSev = VERDICT_SEVERITY[curr.item.verdict.label] ?? 0;
+        return currSev > bestSev ? curr : best;
+      }, group.entries[0]);
 
-    const displaySentence = applied
-      ? applied.updatedSentence
-      : paragraph.slice(span.start, span.end);
+    const allFixed = group.entries.every(
+      (e) => Boolean(appliedFixes[e.item.cited_sentence.sentence_id])
+    );
+    const activeFix =
+      appliedFixes[activeEntry.item.cited_sentence.sentence_id] ??
+      group.entries
+        .map((e) => appliedFixes[e.item.cited_sentence.sentence_id])
+        .find(Boolean);
+    const meta = VERDICT_META[activeEntry.item.verdict.label];
+    const isGroupSelected = group.entries.some(
+      (e) => e.item.cited_sentence.sentence_id === selectedId
+    );
+    const matchesFilter =
+      activeFilter === "ALL" ||
+      group.entries.some((e) => e.item.verdict.label === activeFilter);
+
+    const displaySentence = activeFix
+      ? activeFix.updatedSentence
+      : paragraph.slice(group.start, group.end);
 
     nodes.push(
-      <button
-        key={sid}
-        type="button"
-        onClick={() => onSelect(sid)}
+      <span
+        key={`grp-${group.start}-${group.end}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelect(activeEntry.item.cited_sentence.sentence_id)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(activeEntry.item.cited_sentence.sentence_id);
+          }
+        }}
         className={`inline text-left rounded-[4px] px-1 py-0.5 border-b-2 transition-all duration-150 cursor-pointer ${
-          applied
+          allFixed
             ? "bg-emerald-100/85 hover:bg-emerald-100 border-emerald-600"
             : `${meta.highlightBg} ${meta.highlightBorder}`
         } ${
-          isSelected
+          isGroupSelected
             ? "ring-2 ring-[#171614] ring-offset-1 shadow-xs"
             : ""
         } ${matchesFilter ? "opacity-100" : "opacity-30 hover:opacity-75"}`}
         title={
-          applied
+          allFixed
             ? "Fixed in draft — Click to inspect or undo"
             : `${meta.shortTitle} — Click to inspect evidence`
         }
       >
         <span>{displaySentence}</span>
-        {applied ? (
-          <sup className="ml-1 inline-flex items-center gap-0.5 rounded bg-emerald-700 px-1.5 py-0.5 font-sans text-[9.5px] font-semibold leading-none text-white align-super">
-            FIXED ✓
-          </sup>
-        ) : (
-          <sup
-            className={`ml-1 inline-flex items-center justify-center rounded px-1 py-0.5 font-mono text-[10px] font-semibold leading-none align-super ${
-              isSelected
-                ? "bg-[#171614] text-white"
-                : `${meta.badgeBg} ${meta.badgeText} border ${meta.badgeBorder}`
-            }`}
-          >
-            {index + 1}
-          </sup>
-        )}
-      </button>
+        {group.entries.map(({ item, index }) => {
+          const sid = item.cited_sentence.sentence_id;
+          const applied = appliedFixes[sid];
+          const entryMeta = VERDICT_META[item.verdict.label];
+          const isSelected = selectedId === sid;
+
+          return applied ? (
+            <button
+              key={sid}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(sid);
+              }}
+              className="ml-1 inline-flex items-center gap-0.5 rounded bg-emerald-700 px-1.5 py-0.5 font-sans text-[9.5px] font-semibold leading-none text-white align-super cursor-pointer"
+              title={`Citation #${index + 1} fixed`}
+            >
+              FIXED ✓
+            </button>
+          ) : (
+            <button
+              key={sid}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(sid);
+              }}
+              className={`ml-1 inline-flex items-center justify-center rounded px-1 py-0.5 font-mono text-[10px] font-semibold leading-none align-super cursor-pointer ${
+                isSelected
+                  ? "bg-[#171614] text-white"
+                  : `${entryMeta.badgeBg} ${entryMeta.badgeText} border ${entryMeta.badgeBorder}`
+              }`}
+              title={`Inspect ${item.cited_sentence.citation_marker} (${entryMeta.shortTitle})`}
+            >
+              {index + 1}
+            </button>
+          );
+        })}
+      </span>
     );
 
-    pos = span.end;
+    pos = group.end;
   }
 
   if (pos < paragraph.length) {
@@ -213,20 +300,38 @@ export function DocumentView({
 
   const { bodyParagraphs, referenceHeading, referenceLines, hasMatchedInRaw } =
     useMemo(() => {
+      const fallbackRefs = Array.from(
+        new Set(
+          results
+            .map((r) => r.cited_sentence.reference_raw?.trim())
+            .filter((ref): ref is string => Boolean(ref))
+        )
+      );
+
       if (!rawText.trim()) {
         return {
           bodyParagraphs: [] as string[],
-          referenceHeading: null as string | null,
-          referenceLines: [] as string[],
+          referenceHeading: fallbackRefs.length > 0 ? "References" : null,
+          referenceLines: fallbackRefs,
           hasMatchedInRaw: false,
         };
       }
       const parsed = splitBodyAndReferences(rawText);
       const bodyJoined = parsed.bodyParagraphs.join("\n");
       const anyMatched = results.some((r) =>
-        bodyJoined.includes(r.cited_sentence.sentence.trim())
+        Boolean(findSentenceRange(bodyJoined, r.cited_sentence.sentence))
       );
-      return { ...parsed, hasMatchedInRaw: anyMatched };
+      return {
+        ...parsed,
+        referenceHeading:
+          parsed.referenceHeading ??
+          (fallbackRefs.length > 0 ? "References" : null),
+        referenceLines:
+          parsed.referenceLines.length > 0
+            ? parsed.referenceLines
+            : fallbackRefs,
+        hasMatchedInRaw: anyMatched,
+      };
     }, [rawText, results]);
 
   const fallbackParagraphGroups = useMemo(() => {

@@ -1,5 +1,13 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  Scale,
+  Sparkles,
+} from "lucide-react";
 import {
   DEFAULT_BACKEND_URL,
   DEFAULT_USE_MOCK,
@@ -11,9 +19,13 @@ import { DetailPanel } from "./components/DetailPanel";
 import { DocumentView } from "./components/DocumentView";
 import { Header } from "./components/Header";
 import { InputPanel, type InputTab } from "./components/InputPanel";
-import { MascotChat } from "./components/MascotChat";
+import {
+  MascotChat,
+  type ExternalAskTrigger,
+} from "./components/MascotChat";
 import { SummaryBar, type VerdictFilter } from "./components/SummaryBar";
 import {
+  buildRevisedDocumentText,
   createSourceSwapFix,
   type AppliedFix,
 } from "./utils/applyFixes";
@@ -51,24 +63,32 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<InputTab>("paste");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [judge, setJudge] = useState<JudgeMode>("llm");
+  const [compareWithGemini, setCompareWithGemini] = useState(false);
   const [findFixes, setFindFixes] = useState(true);
   const [inputCollapsed, setInputCollapsed] = useState(false);
+
+  const judge: JudgeMode = compareWithGemini ? "both" : "nli";
 
   // Result state
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<CheckResponse | null>(null);
+  const [checkedJudge, setCheckedJudge] = useState<JudgeMode>("nli");
   const [checkedText, setCheckedText] = useState("");
   const [sourceLabel, setSourceLabel] = useState("");
   const [activeFilter, setActiveFilter] = useState<VerdictFilter>("ALL");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [fixingId, setFixingId] = useState<string | null>(null);
-  const [fixError, setFixError] = useState<string | null>(null);
+  const [fixError, setFixError] = useState<{
+    sentenceId: string;
+    message: string;
+  } | null>(null);
   const [appliedFixes, setAppliedFixes] = useState<Record<string, AppliedFix>>(
     {}
   );
+  const [externalAskTrigger, setExternalAskTrigger] =
+    useState<ExternalAskTrigger | null>(null);
 
   // Feedback log (persisted in localStorage for user-testing sessions & CSV export)
   const [feedbackEntries, setFeedbackEntries] = useState<FeedbackEntry[]>(() =>
@@ -95,9 +115,11 @@ export default function App() {
           : await checkText({ text, judge, find_fixes: findFixes }, config);
 
       setResponse(outcome.data);
+      setCheckedJudge(judge);
       setCheckedText(activeTab === "paste" ? text : "");
       setSourceLabel(outcome.source);
       setAppliedFixes({});
+      setFixError(null);
       setInputCollapsed(true);
 
       // Auto-select the first flagged citation (or first citation overall)
@@ -190,11 +212,13 @@ export default function App() {
         };
       });
     } catch (err) {
-      setFixError(
-        err instanceof Error
-          ? err.message
-          : "Could not fetch alternative sources. Please try again."
-      );
+      setFixError({
+        sentenceId,
+        message:
+          err instanceof Error
+            ? err.message
+            : "Could not fetch alternative sources. Please try again.",
+      });
     } finally {
       setFixingId(null);
     }
@@ -204,19 +228,20 @@ export default function App() {
     targetType: FeedbackTargetType,
     targetKey: string,
     targetLabel: string,
-    vote: FeedbackVote
+    vote: FeedbackVote,
+    targetItem: CheckResultItem | null = selectedItem
   ) {
-    if (!response || !selectedItem) return;
+    if (!response || !targetItem) return;
     setFeedbackEntries((prev) =>
       recordFeedback(prev, {
         document_id: response.document_id,
-        sentence_id: selectedItem.cited_sentence.sentence_id,
+        sentence_id: targetItem.cited_sentence.sentence_id,
         target_type: targetType,
         target_key: targetKey,
         target_label: targetLabel,
         vote,
-        verdict_label: selectedItem.verdict.label,
-        judge,
+        verdict_label: targetItem.verdict.label,
+        judge: checkedJudge,
       })
     );
   }
@@ -247,7 +272,8 @@ export default function App() {
       "reword_applied",
       `reword_applied:${sid}`,
       `Applied reword (${item.cited_sentence.citation_marker})`,
-      "used"
+      "used",
+      item
     );
   }
 
@@ -264,7 +290,8 @@ export default function App() {
       "source_swapped",
       `source_swapped:${sid}`,
       `Swapped to ${paper.title} (${refStyle})`,
-      "used"
+      "used",
+      item
     );
   }
 
@@ -276,6 +303,43 @@ export default function App() {
     });
   }
 
+  function handleAskCitoFromDetail(item: CheckResultItem) {
+    setSelectedId(item.cited_sentence.sentence_id);
+    const prompt =
+      item.verdict.label === "SUPPORTS"
+        ? "What exact evidence backs my sentence and are there any caveats?"
+        : item.verdict.label === "CANT_TELL"
+          ? "Why couldn't CiteCheck verify this citation and what should I check manually?"
+          : "Why was this citation flagged and how should I fix it?";
+    setExternalAskTrigger({ id: Date.now(), prompt });
+  }
+
+  async function handleCopyRevisedDraft() {
+    const revised = buildRevisedDocumentText(checkedText, results, appliedFixes);
+    try {
+      await navigator.clipboard.writeText(revised);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = revised;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+  }
+
+  const flaggedCount = useMemo(
+    () => results.filter((r) => isFlaggedResult(r)).length,
+    [results]
+  );
+
+  const fullTextCount = useMemo(
+    () => results.filter((r) => r.paper_match.paper?.full_text_available).length,
+    [results]
+  );
+
   return (
     <div className="min-h-screen flex flex-col text-[#171614]">
       <Header
@@ -283,6 +347,8 @@ export default function App() {
         onUseMockChange={setUseMock}
         backendUrl={backendUrl}
         onBackendUrlChange={setBackendUrl}
+        compareWithGemini={compareWithGemini}
+        onCompareWithGeminiChange={setCompareWithGemini}
         feedbackEntries={feedbackEntries}
         onClearFeedback={handleClearFeedback}
       />
@@ -294,7 +360,7 @@ export default function App() {
             <div className="lg:col-span-7">
               <div className="inline-flex items-center gap-2 rounded-full border border-stone-300/80 bg-white/90 px-3 py-1 text-[11px] font-medium text-stone-600 shadow-2xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                Verify claims against real papers · Coaching, not policing
+                100% Private Local AI · Coaching, not policing
               </div>
 
               <h1 className="mt-3.5 font-serif text-3xl font-medium leading-[1.15] tracking-tight text-[#171614] sm:text-[40px]">
@@ -353,12 +419,17 @@ export default function App() {
                 </span>
               </span>
               <span className="text-stone-300">·</span>
-              <span>
-                Judge:{" "}
-                <span className="font-mono font-medium uppercase text-[#171614]">
-                  {judge}
+              {checkedJudge === "both" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                  <Scale className="h-3 w-3 text-amber-700" />
+                  Compare: Local AI vs Gemini
                 </span>
-              </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-900">
+                  <Lock className="h-3 w-3 text-emerald-700" />
+                  Private CiteCheck AI · Local
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -391,8 +462,8 @@ export default function App() {
               onFileChange={setFile}
               activeTab={activeTab}
               onTabChange={setActiveTab}
-              judge={judge}
-              onJudgeChange={setJudge}
+              compareWithGemini={compareWithGemini}
+              onExitCompare={() => setCompareWithGemini(false)}
               findFixes={findFixes}
               onFindFixesChange={setFindFixes}
               loading={loading}
@@ -438,63 +509,104 @@ export default function App() {
         {/* Results Workspace: Summary Bar + Split-Screen Document View & Detail Inspector */}
         {response && (
           <div className="space-y-5">
-            <SummaryBar
-              summary={response.summary}
-              activeFilter={activeFilter}
-              onFilterChange={handleFilterChange}
-              sourceLabel={sourceLabel}
-              appliedFixesCount={Object.keys(appliedFixes).length}
-            />
-
-            <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-7">
-                <DocumentView
-                  rawText={checkedText}
-                  results={results}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
+            {results.length === 0 ? (
+              <div className="paper-card rounded-xl px-6 py-12 text-center space-y-3">
+                <BookOpen className="mx-auto h-7 w-7 text-stone-400" />
+                <h2 className="font-serif text-xl font-medium text-[#171614]">
+                  No citations detected in this draft
+                </h2>
+                <p className="mx-auto max-w-md text-xs leading-relaxed text-stone-500">
+                  Make sure your essay contains in-text citations such as APA{" "}
+                  <span className="font-mono text-stone-700">(Lee, 2021)</span> or
+                  IEEE <span className="font-mono text-stone-700">[1]</span> along
+                  with a <span className="font-medium text-stone-700">References</span>{" "}
+                  list.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setInputCollapsed(false)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#171614] px-4 py-2 text-xs font-medium text-white hover:bg-[#2E2C28] cursor-pointer"
+                >
+                  Edit assignment
+                </button>
+              </div>
+            ) : (
+              <>
+                <SummaryBar
+                  summary={response.summary}
+                  flaggedCount={flaggedCount}
+                  fullTextCount={fullTextCount}
                   activeFilter={activeFilter}
-                  appliedFixes={appliedFixes}
+                  onFilterChange={handleFilterChange}
+                  sourceLabel={sourceLabel}
+                  useMock={useMock}
+                  judgeMode={checkedJudge}
+                  appliedFixesCount={Object.keys(appliedFixes).length}
                 />
-              </div>
 
-              <div className="lg:col-span-5">
-                <DetailPanel
-                  item={selectedItem}
-                  judgeMode={judge}
-                  currentIndex={selectedIndex}
-                  totalCount={results.length}
-                  onPrev={handlePrevCitation}
-                  onNext={handleNextCitation}
-                  fixingId={fixingId}
-                  fixError={fixError}
-                  onRequestFix={handleRequestFix}
-                  appliedFix={
-                    selectedItem
-                      ? (appliedFixes[selectedItem.cited_sentence.sentence_id] ??
-                        null)
-                      : null
-                  }
-                  onApplyReword={handleApplyReword}
-                  onApplySource={handleApplySource}
-                  onUndoFix={handleUndoFix}
-                  getVote={handleGetVote}
-                  onFeedback={handleFeedback}
-                />
-              </div>
-            </div>
+                <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+                  <div className="lg:col-span-7">
+                    <DocumentView
+                      rawText={checkedText}
+                      results={results}
+                      selectedId={selectedId}
+                      onSelect={setSelectedId}
+                      activeFilter={activeFilter}
+                      appliedFixes={appliedFixes}
+                    />
+                  </div>
+
+                  <div className="lg:col-span-5">
+                    <DetailPanel
+                      item={selectedItem}
+                      judgeMode={checkedJudge}
+                      currentIndex={selectedIndex}
+                      totalCount={results.length}
+                      onPrev={handlePrevCitation}
+                      onNext={handleNextCitation}
+                      fixingId={fixingId}
+                      fixError={
+                        selectedItem &&
+                        fixError?.sentenceId ===
+                          selectedItem.cited_sentence.sentence_id
+                          ? fixError.message
+                          : null
+                      }
+                      onRequestFix={handleRequestFix}
+                      appliedFix={
+                        selectedItem
+                          ? (appliedFixes[selectedItem.cited_sentence.sentence_id] ??
+                            null)
+                          : null
+                      }
+                      onApplyReword={handleApplyReword}
+                      onApplySource={handleApplySource}
+                      onUndoFix={handleUndoFix}
+                      onAskCito={handleAskCitoFromDetail}
+                      getVote={handleGetVote}
+                      onFeedback={handleFeedback}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </main>
 
-      {/* Grounded Mascot Citation Chatbot */}
+      {/* Interactive Grounded Mascot Citation Copilot */}
       <MascotChat
+        documentId={response?.document_id ?? null}
+        loading={loading}
+        loadingStep={loadingStep}
+        results={results}
         selectedItem={selectedItem}
-        isSelectedFixed={
-          selectedItem
-            ? Boolean(appliedFixes[selectedItem.cited_sentence.sentence_id])
-            : false
-        }
+        appliedFixes={appliedFixes}
+        onSelectCitation={setSelectedId}
+        onApplyReword={handleApplyReword}
+        onApplySource={handleApplySource}
+        onCopyRevisedDraft={handleCopyRevisedDraft}
+        externalAskTrigger={externalAskTrigger}
         useMock={useMock}
         backendUrl={backendUrl}
       />

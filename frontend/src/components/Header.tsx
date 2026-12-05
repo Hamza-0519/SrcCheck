@@ -3,6 +3,8 @@ import {
   BarChart3,
   CheckCircle2,
   Download,
+  Lock,
+  Scale,
   Settings2,
   Trash2,
   WifiOff,
@@ -20,6 +22,8 @@ interface HeaderProps {
   onUseMockChange: (next: boolean) => void;
   backendUrl: string;
   onBackendUrlChange: (next: string) => void;
+  compareWithGemini: boolean;
+  onCompareWithGeminiChange: (next: boolean) => void;
   feedbackEntries: FeedbackEntry[];
   onClearFeedback: () => void;
 }
@@ -29,6 +33,8 @@ export function Header({
   onUseMockChange,
   backendUrl,
   onBackendUrlChange,
+  compareWithGemini,
+  onCompareWithGeminiChange,
   feedbackEntries,
   onClearFeedback,
 }: HeaderProps) {
@@ -92,7 +98,7 @@ export function Header({
             )}
           </button>
 
-          {/* Connection Pill */}
+          {/* Connection & Demo Settings Pill */}
           <button
             type="button"
             onClick={() =>
@@ -109,7 +115,13 @@ export function Header({
                     : "bg-emerald-600"
               }`}
             />
-            <span>{useMock ? "Mock data" : "Live API"}</span>
+            <span>{useMock ? "Mock data" : "Private AI"}</span>
+            {compareWithGemini && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                <Scale className="h-2.5 w-2.5" />
+                Compare
+              </span>
+            )}
             <Settings2 className="h-3.5 w-3.5 text-stone-400" />
           </button>
 
@@ -152,7 +164,7 @@ export function Header({
                   <div className="font-mono text-base font-semibold text-[#171614]">
                     {stats.fixesUsed}
                   </div>
-                  <div className="text-[10px] text-stone-500">Fixes copied</div>
+                  <div className="text-[10px] text-stone-500">Fixes used</div>
                 </div>
               </div>
 
@@ -185,7 +197,7 @@ export function Header({
             <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-stone-200 bg-white p-4 shadow-lg shadow-stone-900/5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-                  Backend Connection
+                  Settings &amp; Connection
                 </span>
                 <button
                   type="button"
@@ -219,6 +231,38 @@ export function Header({
                   <span
                     className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
                       useMock ? "translate-x-4.5" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Hidden Demo Toggle: Compare Local AI vs Gemini */}
+              <div className="mt-2.5 flex items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171614]">
+                    {compareWithGemini ? (
+                      <Scale className="h-3.5 w-3.5 text-amber-600" />
+                    ) : (
+                      <Lock className="h-3.5 w-3.5 text-emerald-700" />
+                    )}
+                    Compare with Gemini
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    Demo mode: benchmark our private AI side-by-side against Gemini
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={compareWithGemini}
+                  onClick={() => onCompareWithGeminiChange(!compareWithGemini)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
+                    compareWithGemini ? "bg-amber-600" : "bg-stone-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                      compareWithGemini ? "translate-x-4.5" : "translate-x-1"
                     }`}
                   />
                 </button>
