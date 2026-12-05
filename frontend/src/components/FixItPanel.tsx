@@ -400,10 +400,15 @@ export function FixItPanel({
                 <div className="space-y-3">
                   {sources.slice(0, 3).map((alt, idx) => {
                     const paper = alt.paper;
+                    const ieeeMatch =
+                      item.cited_sentence.citation_marker.match(/\[(\d+)\]/);
+                    const ieeeIndex = ieeeMatch
+                      ? Number(ieeeMatch[1])
+                      : idx + 1;
                     const formattedRef = formatPaperReference(
                       paper,
                       refStyle,
-                      idx + 1
+                      ieeeIndex
                     );
                     const copyKey = `alt-${idx}-${refStyle}`;
                     const paperLink = paper.open_access_url
@@ -506,12 +511,13 @@ export function FixItPanel({
                             {(() => {
                               const isThisApplied =
                                 appliedFix?.type === "swap_source" &&
-                                appliedFix.newPaperTitle === paper.title;
+                                appliedFix.newPaperTitle === paper.title &&
+                                appliedFix.refStyle === refStyle;
                               return (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onApplySource(item, paper, refStyle, idx + 1)
+                                    onApplySource(item, paper, refStyle, ieeeIndex)
                                   }
                                   disabled={isThisApplied}
                                   className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
