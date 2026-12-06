@@ -69,6 +69,7 @@ function buildMockCheckResponse(
     cloned.summary = {
       ...cloned.summary,
       ...counts,
+      fixes_found: cloned.results.filter((r) => r.fix?.status === "found").length,
     };
   }
 

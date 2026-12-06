@@ -113,7 +113,8 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         confidence: 0.91,
         evidence_quote:
           "Across 410 undergraduate students, higher weekly physical activity was significantly associated with lower perceived stress scores.",
-        explanation: "Entailment score strongly supports the claim.",
+        explanation:
+          "Your wording ('is associated with') aligns closely with Tan (2020), which found a statistically significant association between physical activity and lower perceived stress.",
         reworded_sentence: null,
         judge: "nli",
       },
@@ -191,7 +192,8 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         confidence: 0.89,
         evidence_quote:
           "No significant association was found between daily use and anxiety scores.",
-        explanation: "Contradiction score is high against the top evidence.",
+        explanation:
+          "Lee (2021) reported no significant association between daily social media use and anxiety, which contradicts claiming that it increases teenage anxiety.",
         reworded_sentence:
           "Lee (2021) found no significant association between daily social media use and anxiety scores among teenagers.",
         judge: "nli",
@@ -283,12 +285,12 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
       },
       verdict_nli: {
         sentence_id: "s3",
-        label: "NOT_MENTIONED",
-        confidence: 0.64,
+        label: "OVERSTATES",
+        confidence: 0.87,
         evidence_quote:
           "In a small pilot of 48 undergraduates, 10-minute daily mindfulness sessions suggested a modest reduction in self-reported test stress.",
         explanation:
-          "Our fine-tuned NLI model predicts 3 classes (SUPPORTS/CONTRADICTS/NOT_MENTIONED) and marks overstated claims as neutral.",
+          "Your claim says mindfulness 'proves' anxiety can be 'completely eliminated', but Patel (2019) only observed a modest reduction in a 48-student pilot. Try 'suggests a modest reduction'.",
         reworded_sentence:
           "A small pilot study suggests that brief daily mindfulness sessions may modestly reduce self-reported exam stress among undergraduates (Patel, 2019).",
         judge: "nli",
@@ -384,7 +386,8 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
         confidence: 0.88,
         evidence_quote:
           "Late-night caffeine intake was associated with shorter sleep duration and poorer sleep efficiency among university students.",
-        explanation: "Evidence does not address the claim.",
+        explanation:
+          "Chen (2021) studied late-night caffeine and sleep quality and conducted no memory testing, so it does not support a claim about green tea doubling memory retention.",
         reworded_sentence:
           "Chen (2021) reports that late-night caffeine intake is associated with shorter sleep duration among university students.",
         judge: "nli",
@@ -449,10 +452,11 @@ export const MOCK_CHECK_RESPONSE: CheckResponse = {
       verdict_nli: {
         sentence_id: "s5",
         label: "CANT_TELL",
-        confidence: 0.6,
+        confidence: 0.62,
         evidence_quote:
           "This article reviews collaborative learning approaches across undergraduate computer science curricula.",
-        explanation: "Abstract is too brief to verify the claim.",
+        explanation:
+          "Only a brief one-sentence abstract is publicly available for this paywalled paper, so there is not enough evidence to verify long-term retention outcomes.",
         reworded_sentence: null,
         judge: "nli",
       },

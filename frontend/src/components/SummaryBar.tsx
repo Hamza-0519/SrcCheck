@@ -1,26 +1,34 @@
-import { CheckCircle2, Sparkles } from "lucide-react";
-import type { CheckSummary, VerdictLabel } from "../types/api";
+import { CheckCircle2, FileCheck2, Lock, Scale, Sparkles } from "lucide-react";
+import type { CheckSummary, JudgeMode, VerdictLabel } from "../types/api";
 import { VERDICT_META, VERDICT_ORDER } from "../utils/verdictMeta";
 
 export type VerdictFilter = VerdictLabel | "ALL";
 
 interface SummaryBarProps {
   summary: CheckSummary;
+  flaggedCount?: number;
+  fullTextCount?: number;
   activeFilter: VerdictFilter;
   onFilterChange: (next: VerdictFilter) => void;
   sourceLabel?: string;
+  useMock?: boolean;
+  judgeMode?: JudgeMode;
   appliedFixesCount?: number;
 }
 
 export function SummaryBar({
   summary,
+  flaggedCount: flaggedCountProp,
+  fullTextCount = 0,
   activeFilter,
   onFilterChange,
-  sourceLabel,
+  useMock = false,
+  judgeMode = "nli",
   appliedFixesCount = 0,
 }: SummaryBarProps) {
   const total = summary.total || 0;
   const flaggedCount =
+    flaggedCountProp ??
     summary.CONTRADICTS + summary.OVERSTATES + summary.NOT_MENTIONED;
 
   return (
@@ -45,11 +53,36 @@ export function SummaryBar({
               </span>
             )}
           </div>
-          {sourceLabel && (
-            <p className="mt-0.5 font-mono text-[11px] text-stone-400">
-              Source: {sourceLabel}
-            </p>
-          )}
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+            {judgeMode === "both" ? (
+              <span className="inline-flex items-center gap-1 font-medium text-amber-800">
+                <Scale className="h-3 w-3" />
+                Compare mode: CiteCheck AI vs Gemini
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
+                <Lock className="h-3 w-3" />
+                Private CiteCheck AI · 100% Local
+              </span>
+            )}
+            {fullTextCount > 0 && (
+              <>
+                <span className="text-stone-300">·</span>
+                <span className="inline-flex items-center gap-1 text-stone-600">
+                  <FileCheck2 className="h-3 w-3 text-emerald-700" />
+                  {fullTextCount} full-text {fullTextCount === 1 ? "PDF" : "PDFs"} read
+                </span>
+              </>
+            )}
+            {useMock && (
+              <>
+                <span className="text-stone-300">·</span>
+                <span className="font-mono text-[10px] text-amber-700">
+                  Mock preview
+                </span>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Fixes Found + Applied Callout Pills */}
@@ -58,7 +91,8 @@ export function SummaryBar({
             <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/90 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-900">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
               <span>
-                <strong>{appliedFixesCount}</strong> applied ✓
+                <strong>{appliedFixesCount}</strong>
+                {flaggedCount > 0 ? ` of ${flaggedCount}` : ""} fixed ✓
               </span>
             </div>
           )}
@@ -109,7 +143,9 @@ export function SummaryBar({
         >
           <span
             className={`text-[11px] font-medium ${
-              activeFilter === "ALL" ? "text-stone-300" : "text-stone-500"
+              activeFilter === "ALL"
+                ? "text-stone-300 dark:text-stone-600"
+                : "text-stone-500"
             }`}
           >
             All citations

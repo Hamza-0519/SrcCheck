@@ -8,9 +8,7 @@ import {
   Sparkles,
   Scale,
   X,
-  Zap,
 } from "lucide-react";
-import type { JudgeMode } from "../types/api";
 import { REAL_SAMPLE_INPUT_TEXT, SAMPLE_INPUT_TEXT } from "../data/mockData";
 
 export type InputTab = "paste" | "upload";
@@ -23,40 +21,14 @@ interface InputPanelProps {
   onFileChange: (next: File | null) => void;
   activeTab: InputTab;
   onTabChange: (next: InputTab) => void;
-  judge: JudgeMode;
-  onJudgeChange: (next: JudgeMode) => void;
+  compareWithGemini: boolean;
+  onExitCompare: () => void;
   findFixes: boolean;
   onFindFixesChange: (next: boolean) => void;
   loading: boolean;
   loadingStep: string;
   onSubmit: () => void;
 }
-
-const JUDGE_OPTIONS: {
-  value: JudgeMode;
-  label: string;
-  hint: string;
-  icon: typeof Zap;
-}[] = [
-  {
-    value: "llm",
-    label: "Fast (LLM)",
-    hint: "Detects all 5 verdicts including Overstates, with coaching & rewords.",
-    icon: Zap,
-  },
-  {
-    value: "nli",
-    label: "Private (Our model)",
-    hint: "Runs on our fine-tuned NLI model so student essays stay private.",
-    icon: Lock,
-  },
-  {
-    value: "both",
-    label: "Compare both",
-    hint: "Runs both judges side-by-side to inspect agreement and differences.",
-    icon: Scale,
-  },
-];
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -72,8 +44,8 @@ export function InputPanel({
   onFileChange,
   activeTab,
   onTabChange,
-  judge,
-  onJudgeChange,
+  compareWithGemini,
+  onExitCompare,
   findFixes,
   onFindFixesChange,
   loading,
@@ -85,8 +57,6 @@ export function InputPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
-  const activeJudgeOption =
-    JUDGE_OPTIONS.find((opt) => opt.value === judge) ?? JUDGE_OPTIONS[0];
 
   const canSubmit =
     !loading &&
@@ -188,7 +158,7 @@ export function InputPanel({
             placeholder={
               'Paste your essay or paragraph along with its reference list...\n\nExample:\n"Social media use increases anxiety among teenagers (Lee, 2021)."\n\nReferences\nLee, J. (2021). Social media use and adolescent anxiety...'
             }
-            className="w-full resize-y rounded-lg border border-stone-200 bg-[#FAF9F6]/60 px-4 py-3 text-[15px] leading-relaxed text-[#171614] placeholder:text-stone-400 focus:border-[#171614] focus:bg-white focus:outline-none"
+            className="w-full resize-y rounded-lg border border-stone-200 bg-[#FAF9F6]/60 px-4 py-3 text-[15px] leading-relaxed text-[#171614] placeholder:text-stone-400 focus:border-[#171614] focus:bg-white focus:outline-none dark:focus:border-stone-400 dark:focus:bg-[#1c1a17]"
           />
         ) : (
           <div>
@@ -260,34 +230,39 @@ export function InputPanel({
         )}
       </div>
 
-      {/* Bottom Controls: Judge Selector + Auto-Fix Toggle + Primary CTA */}
+      {/* Bottom Controls: Private AI Badge + Auto-Fix Toggle + Primary CTA */}
       <div className="flex flex-col gap-4 border-t border-stone-200/80 bg-[#FAF9F6]/60 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-stone-500">Judge:</span>
-            <div className="inline-flex flex-wrap rounded-lg border border-stone-200 bg-white p-0.5 text-xs">
-              {JUDGE_OPTIONS.map((opt) => {
-                const Icon = opt.icon;
-                const active = judge === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onJudgeChange(opt.value)}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium transition cursor-pointer ${
-                      active
-                        ? "bg-[#171614] text-white"
-                        : "text-stone-600 hover:text-[#171614]"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <p className="text-[11px] text-stone-500">{activeJudgeOption.hint}</p>
+        <div className="space-y-1">
+          {compareWithGemini ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/90 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-950">
+                  <Scale className="h-3.5 w-3.5 text-amber-700" />
+                  Demo Compare: CiteCheck AI vs Gemini
+                </span>
+                <button
+                  type="button"
+                  onClick={onExitCompare}
+                  className="text-[11px] font-medium text-stone-500 underline-offset-2 hover:text-[#171614] hover:underline cursor-pointer"
+                >
+                  Exit compare
+                </button>
+              </div>
+              <p className="text-[11px] text-stone-500">
+                Benchmarks our fine-tuned private verifier side-by-side against Gemini.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-950">
+                <Lock className="h-3 w-3 text-emerald-700" />
+                Private CiteCheck AI · 100% Local
+              </div>
+              <p className="text-[11px] text-stone-500">
+                Verified by our fine-tuned local AI &amp; coach — your draft stays private.
+              </p>
+            </>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 lg:justify-end">

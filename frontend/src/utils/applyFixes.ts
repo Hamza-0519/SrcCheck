@@ -167,11 +167,32 @@ export function matchesReferenceLine(line: string, referenceRaw: string): boolea
   const normLine = line.trim().toLowerCase();
   const normRef = referenceRaw.trim().toLowerCase();
   if (!normLine || !normRef) return false;
+  if (normLine === normRef) return true;
+  if (normLine.length < 20 || normRef.length < 20) return false;
   return (
-    normLine === normRef ||
     normLine.includes(normRef.slice(0, 36)) ||
     normRef.includes(normLine.slice(0, 36))
   );
+}
+
+function replaceSentenceFlexible(
+  bodyText: string,
+  originalSentence: string,
+  updatedSentence: string
+): string {
+  const trimmed = originalSentence.trim();
+  if (!trimmed) return bodyText;
+  if (bodyText.includes(trimmed)) {
+    return bodyText.replace(trimmed, updatedSentence);
+  }
+  const escaped = trimmed
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\s+/g, "\\s+");
+  try {
+    return bodyText.replace(new RegExp(escaped), updatedSentence);
+  } catch {
+    return bodyText;
+  }
 }
 
 /**
@@ -204,10 +225,14 @@ export function buildRevisedDocumentText(
             .map((l) => l.trim())
             .filter(Boolean);
 
-    // Replace each applied sentence in the body
+    // Replace each applied sentence in the body (whitespace-tolerant)
     for (const fix of Object.values(appliedFixes)) {
-      if (fix.originalSentence && bodyText.includes(fix.originalSentence)) {
-        bodyText = bodyText.replace(fix.originalSentence, fix.updatedSentence);
+      if (fix.originalSentence) {
+        bodyText = replaceSentenceFlexible(
+          bodyText,
+          fix.originalSentence,
+          fix.updatedSentence
+        );
       }
     }
 
