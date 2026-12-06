@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
@@ -56,6 +56,27 @@ const LOADING_STEPS = [
 ];
 
 export default function App() {
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      const saved = window.localStorage.getItem("citecheck_theme");
+      if (saved === "dark") return true;
+      if (saved === "light") return false;
+      return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+    try {
+      window.localStorage.setItem("citecheck_theme", darkMode ? "dark" : "light");
+    } catch {
+      // Ignore storage errors
+    }
+  }, [darkMode]);
+
   const [useMock, setUseMock] = useState(DEFAULT_USE_MOCK);
   const [backendUrl, setBackendUrl] = useState(DEFAULT_BACKEND_URL);
 
@@ -341,8 +362,10 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col text-[#171614]">
+    <div className="min-h-screen flex flex-col text-[#171614] dark:text-[#F3EFE7]">
       <Header
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
         useMock={useMock}
         onUseMockChange={setUseMock}
         backendUrl={backendUrl}
@@ -612,7 +635,7 @@ export default function App() {
       />
 
       {/* Ethics & Accuracy Disclaimer */}
-      <footer className="border-t border-stone-200/80 bg-[#FAF9F6]/90 py-5">
+      <footer className="border-t border-stone-200/80 bg-[#FAF9F6]/90 py-5 dark:border-stone-800 dark:bg-[#121110]/90">
         <div className="mx-auto max-w-6xl px-6 text-center text-xs text-stone-500">
           This tool helps you check citations. It can make mistakes; always read the
           source yourself before citing it.

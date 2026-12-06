@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Download,
   Lock,
+  Moon,
   Scale,
   Settings2,
+  Sun,
   Trash2,
   WifiOff,
   X,
@@ -18,6 +20,8 @@ import {
 } from "../utils/feedbackStore";
 
 interface HeaderProps {
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
   useMock: boolean;
   onUseMockChange: (next: boolean) => void;
   backendUrl: string;
@@ -29,6 +33,8 @@ interface HeaderProps {
 }
 
 export function Header({
+  darkMode,
+  onToggleDarkMode,
   useMock,
   onUseMockChange,
   backendUrl,
@@ -63,7 +69,7 @@ export function Header({
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF9F6]/90 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF9F6]/90 backdrop-blur-md dark:border-stone-800 dark:bg-[#121110]/90">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 py-3.5">
         {/* Editorial Wordmark */}
         <div className="flex items-baseline gap-3">
@@ -78,8 +84,22 @@ export function Header({
           </span>
         </div>
 
-        {/* Right Controls: Session Feedback + Connection Settings */}
+        {/* Right Controls: Dark Mode + Session Feedback + Connection Settings */}
         <div className="relative flex items-center gap-2" ref={controlsRef}>
+          {/* Theme Toggle Button */}
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 hover:text-[#171614] cursor-pointer"
+            title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            {darkMode ? (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-stone-600" />
+            )}
+          </button>
           {/* Feedback & CSV Export Pill */}
           <button
             type="button"
@@ -225,11 +245,13 @@ export function Header({
                     setHealth("idle");
                   }}
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
-                    useMock ? "bg-[#171614]" : "bg-stone-300"
+                    useMock
+                      ? "bg-[#171614] dark:bg-emerald-600"
+                      : "bg-stone-300 dark:bg-stone-700"
                   }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#FAF9F6] transition ${
                       useMock ? "translate-x-4.5" : "translate-x-1"
                     }`}
                   />
@@ -257,11 +279,13 @@ export function Header({
                   aria-checked={compareWithGemini}
                   onClick={() => onCompareWithGeminiChange(!compareWithGemini)}
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
-                    compareWithGemini ? "bg-amber-600" : "bg-stone-300"
+                    compareWithGemini
+                      ? "bg-amber-600"
+                      : "bg-stone-300 dark:bg-stone-700"
                   }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#FAF9F6] transition ${
                       compareWithGemini ? "translate-x-4.5" : "translate-x-1"
                     }`}
                   />

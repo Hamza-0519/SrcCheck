@@ -158,7 +158,7 @@ export function InputPanel({
             placeholder={
               'Paste your essay or paragraph along with its reference list...\n\nExample:\n"Social media use increases anxiety among teenagers (Lee, 2021)."\n\nReferences\nLee, J. (2021). Social media use and adolescent anxiety...'
             }
-            className="w-full resize-y rounded-lg border border-stone-200 bg-[#FAF9F6]/60 px-4 py-3 text-[15px] leading-relaxed text-[#171614] placeholder:text-stone-400 focus:border-[#171614] focus:bg-white focus:outline-none"
+            className="w-full resize-y rounded-lg border border-stone-200 bg-[#FAF9F6]/60 px-4 py-3 text-[15px] leading-relaxed text-[#171614] placeholder:text-stone-400 focus:border-[#171614] focus:bg-white focus:outline-none dark:focus:border-stone-400 dark:focus:bg-[#1c1a17]"
           />
         ) : (
           <div>

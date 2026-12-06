@@ -10,8 +10,19 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("citecheck_theme");
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          if (saved === "dark" || (!saved && prefersDark)) {
+            document.documentElement.classList.add("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#FAF9F6] text-[#171614] antialiased selection:bg-amber-200/70 selection:text-[#171614]">
+  <body class="bg-[#FAF9F6] text-[#171614] antialiased selection:bg-amber-200/70 selection:text-[#171614] dark:bg-[#121110] dark:text-[#F3EFE7] dark:selection:bg-amber-500/35 dark:selection:text-[#FAF6EE]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

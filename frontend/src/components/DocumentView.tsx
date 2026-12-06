@@ -204,11 +204,11 @@ function renderAnnotatedParagraph(
         }}
         className={`inline text-left rounded-[4px] px-1 py-0.5 border-b-2 transition-all duration-150 cursor-pointer ${
           allFixed
-            ? "bg-emerald-100/85 hover:bg-emerald-100 border-emerald-600"
+            ? "bg-emerald-100/85 hover:bg-emerald-100 border-emerald-600 dark:bg-emerald-950/65 dark:hover:bg-emerald-900/65 dark:border-emerald-400"
             : `${meta.highlightBg} ${meta.highlightBorder}`
         } ${
           isGroupSelected
-            ? "ring-2 ring-[#171614] ring-offset-1 shadow-xs"
+            ? "ring-2 ring-[#171614] ring-offset-1 dark:ring-offset-[#1b1917] shadow-xs"
             : ""
         } ${matchesFilter ? "opacity-100" : "opacity-30 hover:opacity-75"}`}
         title={
@@ -509,11 +509,11 @@ export function DocumentView({
                         onClick={() => onSelect(sid)}
                         className={`inline text-left rounded-[4px] px-1 py-0.5 border-b-2 transition-all duration-150 cursor-pointer ${
                           applied
-                            ? "bg-emerald-100/85 hover:bg-emerald-100 border-emerald-600"
+                            ? "bg-emerald-100/85 hover:bg-emerald-100 border-emerald-600 dark:bg-emerald-950/65 dark:hover:bg-emerald-900/65 dark:border-emerald-400"
                             : `${meta.highlightBg} ${meta.highlightBorder}`
                         } ${
                           isSelected
-                            ? "ring-2 ring-[#171614] ring-offset-1 shadow-xs"
+                            ? "ring-2 ring-[#171614] ring-offset-1 dark:ring-offset-[#1b1917] shadow-xs"
                             : ""
                         } ${
                           matchesFilter

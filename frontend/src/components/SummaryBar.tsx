@@ -143,7 +143,9 @@ export function SummaryBar({
         >
           <span
             className={`text-[11px] font-medium ${
-              activeFilter === "ALL" ? "text-stone-300" : "text-stone-500"
+              activeFilter === "ALL"
+                ? "text-stone-300 dark:text-stone-600"
+                : "text-stone-500"
             }`}
           >
             All citations
