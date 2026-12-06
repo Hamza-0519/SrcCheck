@@ -101,7 +101,19 @@
   color: #9b9488;
 }
 .dark .text-stone-400 {
-  color: #7d776d;
+  color: #9c958a;
+}
+.dark textarea,
+.dark input[type="text"],
+.dark input[type="url"] {
+  background-color: #131210;
+  border-color: rgba(120, 113, 108, 0.5);
+}
+.dark textarea:focus,
+.dark input[type="text"]:focus,
+.dark input[type="url"]:focus {
+  background-color: #161412;
+  border-color: #d6d0c4;
 }
 .dark .border-stone-200,
 .dark .border-stone-200\/90,
@@ -120,6 +132,9 @@
 .dark .bg-\[\#171614\] {
   background-color: #f3efe7;
   color: #141311;
+}
+.dark .bg-\[\#171614\] .text-amber-300 {
+  color: #b45309;
 }
 .dark .hover\:bg-\[\#2E2C28\]:hover {
   background-color: #e3dcd0;
