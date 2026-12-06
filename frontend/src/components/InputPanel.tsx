@@ -1,6 +1,7 @@
 import { useState, useRef, type DragEvent } from "react";
 import {
   ArrowRight,
+  Check,
   FileText,
   FileUp,
   Loader2,
@@ -12,6 +13,13 @@ import {
 import { REAL_SAMPLE_INPUT_TEXT, SAMPLE_INPUT_TEXT } from "../data/mockData";
 
 export type InputTab = "paste" | "upload";
+
+const PIPELINE_STAGES = [
+  "Extract citations",
+  "Read full-text PDFs",
+  "Private AI verify",
+  "Find verified fixes",
+];
 
 interface InputPanelProps {
   useMock: boolean;
@@ -27,6 +35,7 @@ interface InputPanelProps {
   onFindFixesChange: (next: boolean) => void;
   loading: boolean;
   loadingStep: string;
+  loadingStepIndex: number;
   onSubmit: () => void;
 }
 
@@ -50,6 +59,7 @@ export function InputPanel({
   onFindFixesChange,
   loading,
   loadingStep,
+  loadingStepIndex,
   onSubmit,
 }: InputPanelProps) {
   const [dragging, setDragging] = useState(false);
@@ -285,7 +295,7 @@ export function InputPanel({
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>{loadingStep || "Checking citations…"}</span>
+                <span>Checking citations…</span>
               </>
             ) : (
               <>
@@ -296,6 +306,64 @@ export function InputPanel({
           </button>
         </div>
       </div>
+
+      {/* 4-Step Editorial Pipeline Progress Strip (visible while checking) */}
+      {loading && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="border-t border-stone-200/80 bg-white px-5 py-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-[#171614]">
+              {loadingStep || "Running CiteCheck pipeline…"}
+            </span>
+            <span className="font-mono text-[11px] text-stone-400">
+              Step {Math.min(loadingStepIndex + 1, PIPELINE_STAGES.length)} of{" "}
+              {PIPELINE_STAGES.length}
+            </span>
+          </div>
+
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+            <div
+              style={{
+                width: `${((Math.min(loadingStepIndex, PIPELINE_STAGES.length - 1) + 1) / PIPELINE_STAGES.length) * 100}%`,
+              }}
+              className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {PIPELINE_STAGES.map((stage, idx) => {
+              const isDone = idx < loadingStepIndex;
+              const isActive = idx === loadingStepIndex;
+              return (
+                <div
+                  key={stage}
+                  className={`flex items-center gap-1.5 text-[11px] ${
+                    isDone
+                      ? "font-medium text-emerald-700"
+                      : isActive
+                        ? "font-semibold text-[#171614]"
+                        : "text-stone-400"
+                  }`}
+                >
+                  {isDone ? (
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                      <Check className="h-2.5 w-2.5" />
+                    </span>
+                  ) : isActive ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-600" />
+                  ) : (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-stone-300 ml-1 mr-0.5" />
+                  )}
+                  <span className="truncate">{stage}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

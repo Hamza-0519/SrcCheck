@@ -1,4 +1,11 @@
-import { CheckCircle2, FileCheck2, Lock, Scale, Sparkles } from "lucide-react";
+import {
+  CheckCircle2,
+  FileCheck2,
+  Lock,
+  PenLine,
+  Scale,
+  Sparkles,
+} from "lucide-react";
 import type { CheckSummary, JudgeMode, VerdictLabel } from "../types/api";
 import { VERDICT_META, VERDICT_ORDER } from "../utils/verdictMeta";
 
@@ -14,6 +21,8 @@ interface SummaryBarProps {
   useMock?: boolean;
   judgeMode?: JudgeMode;
   appliedFixesCount?: number;
+  draftLabel?: string;
+  onEditAssignment?: () => void;
 }
 
 export function SummaryBar({
@@ -25,6 +34,8 @@ export function SummaryBar({
   useMock = false,
   judgeMode = "nli",
   appliedFixesCount = 0,
+  draftLabel,
+  onEditAssignment,
 }: SummaryBarProps) {
   const total = summary.total || 0;
   const flaggedCount =
@@ -34,30 +45,36 @@ export function SummaryBar({
   return (
     <section
       aria-label="Citation verdict summary"
-      className="paper-card rounded-xl p-5"
+      className="paper-card rounded-xl px-5 py-4 space-y-3"
     >
-      {/* Top Row: Headline count + Fixes Ready Pill */}
+      {/* Top Row: Compact Headline + Mode/PDF Meta + Fixes & Edit Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <h2 className="font-serif text-xl font-medium text-[#171614]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <h2 className="font-serif text-lg font-medium text-[#171614] sm:text-xl">
               {total} {total === 1 ? "citation" : "citations"} checked
             </h2>
             {flaggedCount > 0 ? (
               <span className="text-xs font-medium text-stone-500">
-                · {flaggedCount} flagged for review
+                · {flaggedCount} flagged
               </span>
             ) : (
               <span className="text-xs font-medium text-emerald-700">
                 · All clear
               </span>
             )}
+            {draftLabel && (
+              <span className="hidden text-xs text-stone-400 sm:inline">
+                · {draftLabel}
+              </span>
+            )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
             {judgeMode === "both" ? (
               <span className="inline-flex items-center gap-1 font-medium text-amber-800">
                 <Scale className="h-3 w-3" />
-                Compare mode: CiteCheck AI vs Gemini
+                Compare: CiteCheck AI vs Gemini
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
@@ -85,10 +102,10 @@ export function SummaryBar({
           </div>
         </div>
 
-        {/* Fixes Found + Applied Callout Pills */}
+        {/* Right Cluster: Applied Progress + Verified Fixes + Integrated Edit Assignment */}
         <div className="flex flex-wrap items-center gap-2">
           {appliedFixesCount > 0 && (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/90 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-900">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/90 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-900">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
               <span>
                 <strong>{appliedFixesCount}</strong>
@@ -97,20 +114,31 @@ export function SummaryBar({
             </div>
           )}
 
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3.5 py-1.5 text-xs font-medium text-amber-950">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-950">
             <Sparkles className="h-3.5 w-3.5 text-amber-600" />
             <span>
               <strong>{summary.fixes_found}</strong>{" "}
-              {summary.fixes_found === 1 ? "verified fix" : "verified fixes"} ready
+              {summary.fixes_found === 1 ? "verified fix" : "verified fixes"}
             </span>
           </div>
+
+          {onEditAssignment && (
+            <button
+              type="button"
+              onClick={onEditAssignment}
+              className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-[#FAF9F6] px-3 py-1 text-xs font-medium text-[#171614] transition hover:border-stone-300 hover:bg-stone-100 cursor-pointer"
+            >
+              <PenLine className="h-3 w-3 text-stone-500" />
+              Edit draft
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Proportional Distribution Strip */}
+      {/* Slim Proportional Distribution Strip */}
       {total > 0 && (
         <div
-          className="mt-4 flex h-2 w-full overflow-hidden rounded-full bg-stone-100"
+          className="flex h-1.5 w-full overflow-hidden rounded-full bg-stone-100"
           role="img"
           aria-label="Verdict distribution bar"
         >
@@ -130,27 +158,25 @@ export function SummaryBar({
         </div>
       )}
 
-      {/* Filterable Verdict Tiles */}
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Compact Single-Row Verdict Filter Pill Strip */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={() => onFilterChange("ALL")}
-          className={`flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer ${
             activeFilter === "ALL"
               ? "border-[#171614] bg-[#171614] text-white"
-              : "border-stone-200 bg-[#FAF9F6]/60 text-[#171614] hover:border-stone-300 hover:bg-stone-50"
+              : "border-stone-200 bg-[#FAF9F6]/70 text-stone-600 hover:border-stone-300 hover:text-[#171614]"
           }`}
         >
+          <span>All</span>
           <span
-            className={`text-[11px] font-medium ${
+            className={`font-mono text-[11px] font-semibold ${
               activeFilter === "ALL"
                 ? "text-stone-300 dark:text-stone-600"
                 : "text-stone-500"
             }`}
           >
-            All citations
-          </span>
-          <span className="mt-0.5 font-mono text-lg font-semibold leading-tight">
             {total}
           </span>
         </button>
@@ -165,17 +191,17 @@ export function SummaryBar({
               key={label}
               type="button"
               onClick={() => onFilterChange(isActive ? "ALL" : label)}
-              className={`flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer ${
                 isActive
-                  ? `${meta.tileActiveRing} ring-2`
-                  : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50/70"
+                  ? `${meta.tileActiveRing} ring-2 text-[#171614]`
+                  : count === 0
+                    ? "border-stone-200/70 bg-white/60 text-stone-400 hover:border-stone-300 hover:text-stone-600"
+                    : "border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50"
               }`}
             >
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-600">
-                <span className={`h-2 w-2 rounded-full ${meta.dotColor}`} />
-                {meta.shortTitle}
-              </span>
-              <span className="mt-0.5 font-mono text-lg font-semibold leading-tight text-[#171614]">
+              <span className={`h-2 w-2 rounded-full ${meta.dotColor}`} />
+              <span>{meta.shortTitle}</span>
+              <span className="font-mono text-[11px] font-semibold text-[#171614]">
                 {count}
               </span>
             </button>
