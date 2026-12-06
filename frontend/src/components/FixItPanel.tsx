@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BookCheck,
@@ -40,6 +40,7 @@ interface FixItPanelProps {
     ieeeIndex: number
   ) => void;
   onUndoFix: (sentenceId: string) => void;
+  onInteract?: () => void;
   getVote: (targetKey: string) => "up" | "down" | null;
   onFeedback: (
     targetType: FeedbackTargetType,
@@ -51,6 +52,66 @@ interface FixItPanelProps {
 
 type FixTab = "reword" | "sources";
 
+interface DiffToken {
+  text: string;
+  changed: boolean;
+}
+
+/** Lightweight word-level LCS diff to spotlight exact removed/added phrasing in Reword tab. */
+function computeWordDiff(
+  original: string,
+  reworded: string
+): { origTokens: DiffToken[]; newTokens: DiffToken[] } {
+  const a = original.trim().split(/\s+/).filter(Boolean);
+  const b = reworded.trim().split(/\s+/).filter(Boolean);
+  const m = a.length;
+  const n = b.length;
+
+  const norm = (w: string) =>
+    w.toLowerCase().replace(/^[^\w]+|[^\w]+$/g, "");
+
+  // DP table for LCS length
+  const dp: number[][] = Array.from({ length: m + 1 }, () =>
+    new Array<number>(n + 1).fill(0)
+  );
+  for (let i = m - 1; i >= 0; i--) {
+    const na = norm(a[i]);
+    for (let j = n - 1; j >= 0; j--) {
+      if (na && na === norm(b[j])) {
+        dp[i][j] = 1 + dp[i + 1][j + 1];
+      } else {
+        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const origTokens: DiffToken[] = [];
+  const newTokens: DiffToken[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (norm(a[i]) && norm(a[i]) === norm(b[j])) {
+      origTokens.push({ text: a[i], changed: false });
+      newTokens.push({ text: b[j], changed: false });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      origTokens.push({ text: a[i], changed: true });
+      i++;
+    } else {
+      newTokens.push({ text: b[j], changed: true });
+      j++;
+    }
+  }
+  while (i < m) {
+    origTokens.push({ text: a[i++], changed: true });
+  }
+  while (j < n) {
+    newTokens.push({ text: b[j++], changed: true });
+  }
+  return { origTokens, newTokens };
+}
+
 export function FixItPanel({
   item,
   fixing,
@@ -60,6 +121,7 @@ export function FixItPanel({
   onApplyReword,
   onApplySource,
   onUndoFix,
+  onInteract,
   getVote,
   onFeedback,
 }: FixItPanelProps) {
@@ -73,6 +135,14 @@ export function FixItPanel({
   );
   const [refStyle, setRefStyle] = useState<ReferenceStyle>("APA");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const wordDiff = useMemo(() => {
+    if (!item.verdict.reworded_sentence) return null;
+    return computeWordDiff(
+      item.cited_sentence.sentence,
+      item.verdict.reworded_sentence
+    );
+  }, [item.cited_sentence.sentence, item.verdict.reworded_sentence]);
 
   // Choose the most helpful default tab whenever the selected citation changes
   useEffect(() => {
@@ -116,6 +186,7 @@ export function FixItPanel({
   return (
     <section
       aria-label="Fix it for me"
+      onMouseDown={() => onInteract?.()}
       className="rounded-xl border border-amber-300/90 bg-gradient-to-b from-amber-50/75 via-white to-white overflow-hidden shadow-2xs"
     >
       {/* Panel Header */}
@@ -201,23 +272,75 @@ export function FixItPanel({
         {activeTab === "reword" ? (
           hasReword ? (
             <div className="space-y-3">
-              {/* Before */}
+              {/* Before (with word-level removals highlighted) */}
               <div className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-3.5 py-2.5">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                  Original sentence
+                  Original phrasing
                 </span>
-                <p className="mt-1 font-serif text-[14px] leading-relaxed text-stone-500 line-through decoration-red-400/70">
-                  {item.cited_sentence.sentence}
+                <p className="mt-1 font-serif text-[14px] leading-relaxed text-stone-500">
+                  {wordDiff
+                    ? wordDiff.origTokens.map((tok, idx) => (
+                        <span key={`o-${idx}`}>
+                          {idx > 0 ? " " : ""}
+                          {tok.changed ? (
+                            <span className="rounded bg-red-100/90 px-0.5 text-red-900 line-through decoration-red-500/80 dark:bg-red-950/80 dark:text-red-200">
+                              {tok.text}
+                            </span>
+                          ) : (
+                            tok.text
+                          )}
+                        </span>
+                      ))
+                    : item.cited_sentence.sentence}
                 </p>
               </div>
 
-              {/* After */}
+              {/* After (with word-level honest replacements highlighted + compact feedback) */}
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/55 px-3.5 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800">
                     Suggested honest reword
                   </span>
                   <div className="flex items-center gap-1.5">
+                    {(() => {
+                      const rewordKey = `reword:${item.cited_sentence.sentence_id}`;
+                      const vote = getVote(rewordKey);
+                      return (
+                        <div className="inline-flex items-center gap-1 mr-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onFeedback("reword", rewordKey, "Suggested reword", "up")
+                            }
+                            className={`inline-flex items-center rounded-md border p-1 transition cursor-pointer ${
+                              vote === "up"
+                                ? "border-emerald-600 bg-emerald-600 text-white"
+                                : "border-emerald-200 bg-white text-stone-500 hover:border-emerald-400 hover:text-emerald-800"
+                            }`}
+                            title="Helpful reword"
+                            aria-label="Thumbs up on reword"
+                          >
+                            <ThumbsUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onFeedback("reword", rewordKey, "Suggested reword", "down")
+                            }
+                            className={`inline-flex items-center rounded-md border p-1 transition cursor-pointer ${
+                              vote === "down"
+                                ? "border-red-600 bg-red-600 text-white"
+                                : "border-emerald-200 bg-white text-stone-500 hover:border-red-400 hover:text-red-700"
+                            }`}
+                            title="Not helpful"
+                            aria-label="Thumbs down on reword"
+                          >
+                            <ThumbsDown className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                     <button
                       type="button"
                       onClick={() => {
@@ -263,49 +386,21 @@ export function FixItPanel({
                 </div>
 
                 <p className="mt-1.5 font-serif text-[15px] leading-relaxed text-[#171614]">
-                  {item.verdict.reworded_sentence}
+                  {wordDiff
+                    ? wordDiff.newTokens.map((tok, idx) => (
+                        <span key={`n-${idx}`}>
+                          {idx > 0 ? " " : ""}
+                          {tok.changed ? (
+                            <span className="rounded bg-emerald-200/75 px-0.5 font-medium text-emerald-950 dark:bg-emerald-900/75 dark:text-emerald-200">
+                              {tok.text}
+                            </span>
+                          ) : (
+                            tok.text
+                          )}
+                        </span>
+                      ))
+                    : item.verdict.reworded_sentence}
                 </p>
-
-                {/* Reword 👍/👎 Feedback */}
-                {(() => {
-                  const rewordKey = `reword:${item.cited_sentence.sentence_id}`;
-                  const vote = getVote(rewordKey);
-                  return (
-                    <div className="mt-2.5 flex items-center justify-between border-t border-emerald-200/70 pt-2 text-[11px] text-emerald-900/75">
-                      <span>Is this reword helpful?</span>
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onFeedback("reword", rewordKey, "Suggested reword", "up")
-                          }
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition cursor-pointer ${
-                            vote === "up"
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : "border-emerald-200 bg-white text-stone-600 hover:border-emerald-400 hover:text-emerald-800"
-                          }`}
-                          aria-label="Thumbs up on reword"
-                        >
-                          <ThumbsUp className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onFeedback("reword", rewordKey, "Suggested reword", "down")
-                          }
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition cursor-pointer ${
-                            vote === "down"
-                              ? "border-red-600 bg-red-600 text-white"
-                              : "border-emerald-200 bg-white text-stone-600 hover:border-red-400 hover:text-red-700"
-                          }`}
-                          aria-label="Thumbs down on reword"
-                        >
-                          <ThumbsDown className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
               </div>
             </div>
           ) : (
@@ -476,69 +571,16 @@ export function FixItPanel({
                           </div>
                         )}
 
-                        {/* Formatted Reference + Copy & Use Source Buttons + 👍/👎 Feedback */}
+                        {/* Formatted Reference + Compact 👍/👎 + Copy & Use Source Buttons */}
                         <div className="space-y-2 border-t border-stone-100 pt-2">
                           <p className="truncate font-mono text-[10px] text-stone-400">
                             {formattedRef}
                           </p>
-                          <div className="flex flex-wrap items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleCopy(formattedRef, copyKey);
-                                onFeedback(
-                                  "reference_copied",
-                                  `ref_copied:${item.cited_sentence.sentence_id}:${idx}`,
-                                  `${paper.title} (${refStyle})`,
-                                  "used"
-                                );
-                              }}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-stone-300 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#171614] transition hover:bg-stone-100 cursor-pointer"
-                            >
-                              {copiedKey === copyKey ? (
-                                <>
-                                  <Check className="h-3 w-3 text-emerald-700" />
-                                  Copied {refStyle}
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3 w-3" />
-                                  Copy {refStyle}
-                                </>
-                              )}
-                            </button>
-
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             {(() => {
-                              const isThisApplied =
-                                appliedFix?.type === "swap_source" &&
-                                appliedFix.newPaperTitle === paper.title &&
-                                appliedFix.refStyle === refStyle;
+                              const altKey = `alt:${item.cited_sentence.sentence_id}:${idx}`;
+                              const altVote = getVote(altKey);
                               return (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onApplySource(item, paper, refStyle, ieeeIndex)
-                                  }
-                                  disabled={isThisApplied}
-                                  className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
-                                    isThisApplied
-                                      ? "bg-emerald-700 text-white cursor-default"
-                                      : "bg-[#171614] text-white hover:bg-[#2E2C28]"
-                                  }`}
-                                >
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  {isThisApplied ? "Applied ✓" : "Use this source"}
-                                </button>
-                              );
-                            })()}
-                          </div>
-
-                          {(() => {
-                            const altKey = `alt:${item.cited_sentence.sentence_id}:${idx}`;
-                            const altVote = getVote(altKey);
-                            return (
-                              <div className="flex items-center justify-between text-[11px] text-stone-500">
-                                <span>Does this source actually support your sentence?</span>
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"
@@ -550,11 +592,12 @@ export function FixItPanel({
                                         "up"
                                       )
                                     }
-                                    className={`inline-flex items-center rounded-md border px-2 py-0.5 transition cursor-pointer ${
+                                    className={`inline-flex items-center rounded-md border p-1 transition cursor-pointer ${
                                       altVote === "up"
                                         ? "border-emerald-600 bg-emerald-600 text-white"
                                         : "border-stone-200 bg-white text-stone-500 hover:border-emerald-400 hover:text-emerald-700"
                                     }`}
+                                    title="Good supporting source"
                                     aria-label="Thumbs up on alternative source"
                                   >
                                     <ThumbsUp className="h-3 w-3" />
@@ -569,19 +612,72 @@ export function FixItPanel({
                                         "down"
                                       )
                                     }
-                                    className={`inline-flex items-center rounded-md border px-2 py-0.5 transition cursor-pointer ${
+                                    className={`inline-flex items-center rounded-md border p-1 transition cursor-pointer ${
                                       altVote === "down"
                                         ? "border-red-600 bg-red-600 text-white"
                                         : "border-stone-200 bg-white text-stone-500 hover:border-red-400 hover:text-red-700"
                                     }`}
+                                    title="Does not support sentence"
                                     aria-label="Thumbs down on alternative source"
                                   >
                                     <ThumbsDown className="h-3 w-3" />
                                   </button>
                                 </div>
-                              </div>
-                            );
-                          })()}
+                              );
+                            })()}
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleCopy(formattedRef, copyKey);
+                                  onFeedback(
+                                    "reference_copied",
+                                    `ref_copied:${item.cited_sentence.sentence_id}:${idx}`,
+                                    `${paper.title} (${refStyle})`,
+                                    "used"
+                                  );
+                                }}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-stone-300 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#171614] transition hover:bg-stone-100 cursor-pointer"
+                              >
+                                {copiedKey === copyKey ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-emerald-700" />
+                                    Copied {refStyle}
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copy {refStyle}
+                                  </>
+                                )}
+                              </button>
+
+                              {(() => {
+                                const isThisApplied =
+                                  appliedFix?.type === "swap_source" &&
+                                  appliedFix.newPaperTitle === paper.title &&
+                                  appliedFix.refStyle === refStyle;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onApplySource(item, paper, refStyle, ieeeIndex)
+                                    }
+                                    disabled={isThisApplied}
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                                      isThisApplied
+                                        ? "bg-emerald-700 text-white cursor-default"
+                                        : "bg-[#171614] text-white hover:bg-[#2E2C28]"
+                                    }`}
+                                  >
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    {isThisApplied ? "Applied ✓" : "Use this source"}
+                                  </button>
+                                );
+                              })()}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     );

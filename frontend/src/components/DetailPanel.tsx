@@ -47,6 +47,7 @@ interface DetailPanelProps {
   ) => void;
   onUndoFix: (sentenceId: string) => void;
   onAskCito: (item: CheckResultItem) => void;
+  onInteractFixPanel?: () => void;
   getVote: (targetKey: string) => "up" | "down" | null;
   onFeedback: (
     targetType: FeedbackTargetType,
@@ -66,22 +67,6 @@ function formatProblem(code: string): string {
   return PROBLEM_LABELS[code] ?? code.replace(/_/g, " ");
 }
 
-function highlightCitationMarker(sentence: string, marker: string) {
-  if (!marker) return sentence;
-  const idx = sentence.indexOf(marker);
-  if (idx === -1) return sentence;
-
-  return (
-    <>
-      {sentence.slice(0, idx)}
-      <span className="rounded bg-stone-200/80 px-1.5 py-0.5 font-sans text-[13px] font-medium text-[#171614]">
-        {marker}
-      </span>
-      {sentence.slice(idx + marker.length)}
-    </>
-  );
-}
-
 export function DetailPanel({
   item,
   judgeMode,
@@ -97,6 +82,7 @@ export function DetailPanel({
   onApplySource,
   onUndoFix,
   onAskCito,
+  onInteractFixPanel,
   getVote,
   onFeedback,
 }: DetailPanelProps) {
@@ -176,7 +162,7 @@ export function DetailPanel({
         </div>
       </div>
 
-      <div className="p-5 space-y-5">
+      <div className="p-5 space-y-4">
         {/* Verdict Header (Single Judge vs Side-by-Side Compare Mode) */}
         {judgeMode === "both" && item.verdict_nli ? (
           <CompareVerdictView
@@ -184,7 +170,7 @@ export function DetailPanel({
             nliVerdict={item.verdict_nli}
           />
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span
                 className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
@@ -205,10 +191,7 @@ export function DetailPanel({
               )}
             </div>
 
-            <p className="text-xs text-stone-500">{meta.description}</p>
-
-            {/* Confidence Meter */}
-            <div className="flex items-center gap-2.5 pt-0.5">
+            <div className="flex items-center gap-2.5">
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100">
                 <div
                   style={{ width: `${confidencePct}%` }}
@@ -222,21 +205,20 @@ export function DetailPanel({
           </div>
         )}
 
-        {/* Student's Claim */}
-        <div className="space-y-1.5">
-          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-            Your sentence
-          </h4>
-          <p className="rounded-lg border border-stone-200/80 bg-[#FAF9F6] px-3.5 py-3 font-serif text-[15px] leading-relaxed text-[#171614]">
-            {highlightCitationMarker(
-              item.cited_sentence.sentence,
-              item.cited_sentence.citation_marker
-            )}
-          </p>
-        </div>
+        {/* Reference Problems Callout (always prominent when present) */}
+        {item.paper_match.problems.length > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-950 space-y-1">
+            {item.paper_match.problems.map((prob) => (
+              <div key={prob} className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>{formatProblem(prob)}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Coaching Explanation + Inline Ask Cito + Verdict 👍/👎 Feedback */}
-        <div className="rounded-lg border border-stone-200/90 bg-white p-3.5 shadow-2xs space-y-3">
+        <div className="rounded-lg border border-stone-200/90 bg-white p-3.5 shadow-2xs space-y-2.5">
           <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
@@ -262,8 +244,8 @@ export function DetailPanel({
             const verdictKey = `verdict:${item.cited_sentence.sentence_id}`;
             const verdictVote = getVote(verdictKey);
             return (
-              <div className="flex items-center justify-between border-t border-stone-100 pt-2.5 text-[11px] text-stone-500">
-                <span>Was this verdict accurate?</span>
+              <div className="flex items-center justify-between border-t border-stone-100 pt-2 text-[11px] text-stone-500">
+                <span>Accurate verdict?</span>
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
@@ -339,7 +321,7 @@ export function DetailPanel({
 
           {item.verdict.evidence_quote ? (
             <blockquote
-              className={`rounded-r-lg border-l-[3px] ${meta.highlightBorder} bg-[#FAF9F6] px-3.5 py-3 font-serif text-[14.5px] italic leading-relaxed text-[#171614]`}
+              className={`rounded-r-lg border-l-[3px] ${meta.highlightBorder} bg-[#FAF9F6] px-3.5 py-2.5 font-serif text-[14.5px] italic leading-relaxed text-[#171614]`}
             >
               “{item.verdict.evidence_quote}”
             </blockquote>
@@ -392,27 +374,33 @@ export function DetailPanel({
           )}
         </div>
 
-        {/* Matched Paper Metadata + Problems Warning */}
-        <div className="space-y-2.5 border-t border-stone-200/80 pt-4">
+        {/* Fix It For Me (Headline Feature — promoted above Matched Source) */}
+        {flagged && (
+          <FixItPanel
+            item={item}
+            fixing={fixingId === item.cited_sentence.sentence_id}
+            fixError={fixError}
+            onRequestFix={onRequestFix}
+            appliedFix={appliedFix}
+            onApplyReword={onApplyReword}
+            onApplySource={onApplySource}
+            onUndoFix={onUndoFix}
+            onInteract={onInteractFixPanel}
+            getVote={getVote}
+            onFeedback={onFeedback}
+          />
+        )}
+
+        {/* Matched Paper Metadata */}
+        <div className="space-y-2 border-t border-stone-200/80 pt-3.5">
           <h4 className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
             Matched source
           </h4>
 
-          {item.paper_match.problems.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-xs text-amber-950 space-y-1">
-              {item.paper_match.problems.map((prob) => (
-                <div key={prob} className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  <span>{formatProblem(prob)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
           {item.paper_match.matched && paper ? (
-            <div className="rounded-lg border border-stone-200/90 bg-[#FAF9F6]/70 p-3.5 space-y-2">
+            <div className="rounded-lg border border-stone-200/90 bg-[#FAF9F6]/70 p-3 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
-                <p className="font-serif text-[15px] font-medium leading-snug text-[#171614]">
+                <p className="font-serif text-[14.5px] font-medium leading-snug text-[#171614]">
                   {paper.title}
                 </p>
                 {paperUrl && (
@@ -434,7 +422,7 @@ export function DetailPanel({
                 {paper.venue ? ` · ${paper.venue}` : ""}
               </p>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <span className="rounded-md bg-white border border-stone-200 px-2 py-0.5 font-mono text-[10px] text-stone-600">
                   {matchConfidencePct}% ref match
                 </span>
@@ -464,7 +452,7 @@ export function DetailPanel({
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-red-200 bg-red-50/70 p-3.5 text-xs text-red-900 space-y-1">
+            <div className="rounded-lg border border-red-200 bg-red-50/70 p-3 text-xs text-red-900 space-y-1">
               <p className="font-medium">Source not found in scholarly databases</p>
               {item.cited_sentence.reference_raw && (
                 <p className="text-red-800/80">{item.cited_sentence.reference_raw}</p>
@@ -472,22 +460,6 @@ export function DetailPanel({
             </div>
           )}
         </div>
-
-        {/* Fix It For Me (Headline Feature) */}
-        {flagged && (
-          <FixItPanel
-            item={item}
-            fixing={fixingId === item.cited_sentence.sentence_id}
-            fixError={fixError}
-            onRequestFix={onRequestFix}
-            appliedFix={appliedFix}
-            onApplyReword={onApplyReword}
-            onApplySource={onApplySource}
-            onUndoFix={onUndoFix}
-            getVote={getVote}
-            onFeedback={onFeedback}
-          />
-        )}
       </div>
     </aside>
   );

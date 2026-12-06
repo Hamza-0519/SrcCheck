@@ -50,6 +50,7 @@ interface MascotChatProps {
   ) => void;
   onCopyRevisedDraft: () => void;
   externalAskTrigger: ExternalAskTrigger | null;
+  dismissBubbleSignal?: number;
   useMock: boolean;
   backendUrl: string;
 }
@@ -225,12 +226,14 @@ export function MascotChat({
   onApplySource,
   onCopyRevisedDraft,
   externalAskTrigger,
+  dismissBubbleSignal = 0,
   useMock,
   backendUrl,
 }: MascotChatProps) {
   const [open, setOpen] = useState(false);
   const [quietMode, setQuietMode] = useState(false);
   const [bubbleDismissed, setBubbleDismissed] = useState(false);
+  const [bubbleHovered, setBubbleHovered] = useState(false);
   const [bubbleMode, setBubbleMode] = useState<BubbleMode>("welcome");
   const [quipIndex, setQuipIndex] = useState(0);
   const [tourActive, setTourActive] = useState(false);
@@ -339,6 +342,22 @@ export function MascotChat({
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, sending, open]);
+
+  // Dismiss passive bubble immediately if user clicks inside FixItPanel
+  useEffect(() => {
+    if (dismissBubbleSignal > 0) {
+      setBubbleDismissed(true);
+    }
+  }, [dismissBubbleSignal]);
+
+  // Auto-collapse passive proactive bubbles after 9.5s (paused while hovered)
+  useEffect(() => {
+    if (open || loading || quietMode || bubbleDismissed || bubbleHovered) {
+      return;
+    }
+    const t = window.setTimeout(() => setBubbleDismissed(true), 9500);
+    return () => window.clearTimeout(t);
+  }, [open, loading, quietMode, bubbleDismissed, bubbleHovered, bubbleMode, quipIndex]);
 
   // Allow Escape key to close the chat drawer
   useEffect(() => {
@@ -516,6 +535,8 @@ export function MascotChat({
         <div
           role="status"
           aria-live="polite"
+          onMouseEnter={() => setBubbleHovered(true)}
+          onMouseLeave={() => setBubbleHovered(false)}
           className="cito-bubble-in relative w-[calc(100vw-2.5rem)] max-w-[365px] rounded-2xl rounded-br-sm border border-stone-300/90 bg-white px-4 py-3.5 text-[13px] text-[#171614] shadow-xl shadow-stone-900/12 dark:shadow-black/55"
         >
           {/* Bubble Header Controls */}
