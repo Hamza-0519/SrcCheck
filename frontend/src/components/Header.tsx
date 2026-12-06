@@ -22,6 +22,7 @@ import {
 interface HeaderProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  onResetHome: () => void;
   useMock: boolean;
   onUseMockChange: (next: boolean) => void;
   backendUrl: string;
@@ -35,6 +36,7 @@ interface HeaderProps {
 export function Header({
   darkMode,
   onToggleDarkMode,
+  onResetHome,
   useMock,
   onUseMockChange,
   backendUrl,
@@ -69,20 +71,25 @@ export function Header({
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF9F6]/90 backdrop-blur-md dark:border-stone-800 dark:bg-[#121110]/90">
+    <header className="sticky top-0 z-30 border-b border-stone-300/80 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(23,22,20,0.04)] dark:border-stone-700/70 dark:bg-[#161412]/95">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 py-3.5">
-        {/* Editorial Wordmark */}
-        <div className="flex items-baseline gap-3">
+        {/* Clickable Editorial Wordmark (returns to main landing page) */}
+        <button
+          type="button"
+          onClick={onResetHome}
+          className="group flex items-baseline gap-3 text-left transition hover:opacity-85 cursor-pointer"
+          title="Return to CiteCheck home"
+        >
           <span className="font-serif text-[22px] font-semibold tracking-tight text-[#171614]">
             Cite
-            <span className="underline decoration-amber-500/80 decoration-2 underline-offset-4">
+            <span className="underline decoration-amber-500 decoration-2 underline-offset-4 transition group-hover:decoration-amber-600">
               Check
             </span>
           </span>
-          <span className="hidden text-xs text-stone-500 sm:inline">
+          <span className="hidden text-xs text-stone-600 sm:inline">
             Does your source actually say that?
           </span>
-        </div>
+        </button>
 
         {/* Right Controls: Dark Mode + Session Feedback + Connection Settings */}
         <div className="relative flex items-center gap-2" ref={controlsRef}>

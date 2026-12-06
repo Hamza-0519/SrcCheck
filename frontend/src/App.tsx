@@ -341,6 +341,19 @@ export default function App() {
     });
   }
 
+  function handleResetHome() {
+    setResponse(null);
+    setInputCollapsed(false);
+    setError(null);
+    setFixError(null);
+    setSelectedId(null);
+    setAppliedFixes({});
+    setActiveFilter("ALL");
+    setCheckedText("");
+    setSourceLabel("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function handleAskCitoFromDetail(item: CheckResultItem) {
     setSelectedId(item.cited_sentence.sentence_id);
     const prompt =
@@ -383,6 +396,7 @@ export default function App() {
       <Header
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+        onResetHome={handleResetHome}
         useMock={useMock}
         onUseMockChange={setUseMock}
         backendUrl={backendUrl}
@@ -573,6 +587,7 @@ export default function App() {
                   onEditAssignment={
                     inputCollapsed ? () => setInputCollapsed(false) : undefined
                   }
+                  onNewCheck={handleResetHome}
                 />
 
                 <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
@@ -647,7 +662,7 @@ export default function App() {
       />
 
       {/* Ethics & Accuracy Disclaimer */}
-      <footer className="border-t border-stone-200/80 bg-[#FAF9F6]/90 py-5 dark:border-stone-800 dark:bg-[#121110]/90">
+      <footer className="border-t border-stone-300/80 bg-white/85 py-5 dark:border-stone-800 dark:bg-[#161412]/90">
         <div className="mx-auto max-w-6xl px-6 text-center text-xs text-stone-500">
           This tool helps you check citations. It can make mistakes; always read the
           source yourself before citing it.

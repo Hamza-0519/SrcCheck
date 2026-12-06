@@ -3,6 +3,7 @@ import {
   FileCheck2,
   Lock,
   PenLine,
+  Plus,
   Scale,
   Sparkles,
 } from "lucide-react";
@@ -23,6 +24,7 @@ interface SummaryBarProps {
   appliedFixesCount?: number;
   draftLabel?: string;
   onEditAssignment?: () => void;
+  onNewCheck?: () => void;
 }
 
 export function SummaryBar({
@@ -36,6 +38,7 @@ export function SummaryBar({
   appliedFixesCount = 0,
   draftLabel,
   onEditAssignment,
+  onNewCheck,
 }: SummaryBarProps) {
   const total = summary.total || 0;
   const flaggedCount =
@@ -126,10 +129,22 @@ export function SummaryBar({
             <button
               type="button"
               onClick={onEditAssignment}
-              className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-[#FAF9F6] px-3 py-1 text-xs font-medium text-[#171614] transition hover:border-stone-300 hover:bg-stone-100 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-[#FAF9F6] px-3 py-1 text-xs font-medium text-[#171614] transition hover:border-stone-400 hover:bg-stone-100 cursor-pointer"
             >
               <PenLine className="h-3 w-3 text-stone-500" />
               Edit draft
+            </button>
+          )}
+
+          {onNewCheck && (
+            <button
+              type="button"
+              onClick={onNewCheck}
+              className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-[#171614] transition hover:border-[#171614] hover:bg-stone-50 cursor-pointer"
+              title="Start a new citation check on the main page"
+            >
+              <Plus className="h-3.5 w-3.5 text-stone-500" />
+              New check
             </button>
           )}
         </div>
