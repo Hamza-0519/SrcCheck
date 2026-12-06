@@ -187,10 +187,10 @@ export function FixItPanel({
     <section
       aria-label="Fix it for me"
       onMouseDown={() => onInteract?.()}
-      className="rounded-xl border border-amber-300/90 bg-gradient-to-b from-amber-50/75 via-white to-white overflow-hidden shadow-2xs"
+      className="rounded-xl border border-amber-400/90 bg-gradient-to-b from-amber-50/90 via-white to-white overflow-hidden shadow-sm dark:border-amber-500/50"
     >
       {/* Panel Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 bg-amber-50/70 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300/80 bg-amber-100/75 px-4 py-3 dark:border-amber-500/35 dark:bg-amber-950/60">
         <div className="flex items-center gap-2">
           <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#171614] text-amber-300">
             <Sparkles className="h-3.5 w-3.5" />
