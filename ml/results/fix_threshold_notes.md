@@ -35,14 +35,21 @@
 - **Native 4-class `OVERSTATES` guard for Fix-it:** `_score_evidence` now recognizes `OVERSTATES` natively and applies a multi-sentence caveat check so an overstated candidate (e.g., correlational evidence paired with a causal claim) returns `OVERSTATES` instead of leaking through as `SUPPORTS` in `judge_candidate`.
 - **100% Private Coaching:** When `USE_LOCAL_COACH=1` (default), `judge_nli` calls `backend.coach_local.coach_and_reword` first (zero commercial API calls), falling back cleanly to Gemini (`NLI_USE_LLM_COACHING=1`) or the offline `_default_explanation` template.
 
-### Pending Sweep Once `NLI_MODEL_ID` Is Published (Target: `< 15%` Hard-Neg False-`SUPPORTS`)
+### Threshold Sweep Results (`NLI_MODEL_ID=yanfei01/citecheck-deberta-v3-base-4class`, 435M `DeBERTa-v3-large` 4-class)
 
-Once Yanfei pushes the 4-class `DeBERTa-v3-large` checkpoint and shares `NLI_MODEL_ID`, set `NLI_MODEL_ID=...` in `.env` and run the sweep across `data/mocks/fix_judgments.csv` + `data/mocks/real_assignment.txt` to fill in the table below:
+**Verified Offline Pipeline & Tests:**
+- `pytest backend/test_judge_nli.py`: **13/13 passed** (`1.91s`).
+- `run_check("data/mocks/real_assignment.txt", judge="nli")`: **9/9 agreement** against `data/mocks/real_assignment_expected.json` (catching both `OVERSTATES` claims at `0.96`–`0.97` confidence, `CONTRADICTS` at `0.95`, `NOT_MENTIONED` at `0.98`, `SUPPORTS` at `0.97`, and `CANT_TELL`).
+- `data/mocks/fix_judgments.csv` (`n = 50`) raw `judge_candidate` predictions: `NOT_MENTIONED`: `39`, `SUPPORTS`: `9`, `CONTRADICTS`: `1`, `OVERSTATES`: `1` (note: out of the 5 candidates the LLM labelled `OVERSTATES`, DeBERTa rejected `4` as `NOT_MENTIONED` and flagged `1` as `SUPPORTS` at `0.861` confidence).
 
-| `FIX_CONFIDENCE_THRESHOLD` | `DeBERTa-v3-large` Accepted (`SUPPORTS`) | `OVERSTATES` Rejected | Hard-Neg False-`SUPPORTS` |
-|---:|---:|---:|---:|
-| `0.70` | *TBD* | *TBD* | *TBD* |
-| `0.75` | *TBD* | *TBD* | *TBD* |
-| `0.80` | *TBD* | *TBD* | *TBD* |
-| `0.85` | *TBD* | *TBD* | *TBD* |
-| `0.90` | *TBD* | *TBD* | *TBD* |
+| `FIX_CONFIDENCE_THRESHOLD` | `DeBERTa-v3-large` Accepted (`SUPPORTS`) | Agree with LLM `SUPPORTS` | LLM-`OVERSTATES` Leaked | Phase 2 Hard-Neg False-`SUPPORTS` (`n=130`) | Phase 1 SciFact Hard-Neg False-`SUPPORTS` (`n=67`) |
+|---:|---:|---:|---:|---:|---:|
+| `0.70` | `9` | `7` | `1` (`conf=0.861`) | `16/130` (`12.3%`) | `8/67` (`11.9%`) |
+| `0.75` | `8` | `6` | `1` (`conf=0.861`) | `16/130` (`12.3%`) | `8/67` (`11.9%`) |
+| `0.80` | `8` | `6` | `1` (`conf=0.861`) | `14/130` (`10.8%`) | `8/67` (`11.9%`) |
+| `0.85` | `8` | `6` | `1` (`conf=0.861`) | `13/130` (`10.0%`) | `6/67` (`9.0%`) |
+| `0.90` | `7` | `6` | `0` | `13/130` (`10.0%`) | `6/67` (`9.0%`) |
+
+**Phase 2 Recommendation:**
+- At **all** tested thresholds (`0.70`–`0.90`), `judge_candidate` keeps hard-negative false-`SUPPORTS` at **9.0%–12.3%** (safely below the Phase 2 `< 15%` target).
+- Raising `FIX_CONFIDENCE_THRESHOLD` to **`0.90`** for `judge="nli"` eliminates the last borderline `OVERSTATES` leak (`conf=0.861`) while preserving **7** strong `SUPPORTS` fixes (`6/7` matching LLM `SUPPORTS` plus `1` valid mindfulness match) and capping hard-negative false-`SUPPORTS` at **10.0%** (`n=130`) / **9.0%** (`n=67`). Keeping **`0.75`–`0.85`** remains a solid balanced option if higher Fix-it recall is preferred over filtering out that single `0.861` edge case.
