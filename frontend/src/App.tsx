@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  ArrowRight,
   BookOpen,
-  ChevronDown,
   ChevronUp,
-  Lock,
-  Scale,
   Sparkles,
 } from "lucide-react";
 import {
@@ -15,6 +13,7 @@ import {
   checkText,
   requestFix,
 } from "./api/client";
+import { REAL_SAMPLE_INPUT_TEXT, SAMPLE_INPUT_TEXT } from "./data/mockData";
 import { DetailPanel } from "./components/DetailPanel";
 import { DocumentView } from "./components/DocumentView";
 import { Header } from "./components/Header";
@@ -48,11 +47,10 @@ import type {
 } from "./types/api";
 
 const LOADING_STEPS = [
-  "Extracting cited sentences…",
-  "Looking up papers in OpenAlex…",
-  "Retrieving evidence passages…",
-  "Judging claims against evidence…",
-  "Searching for verified fixes…",
+  "Extracting citations & references…",
+  "Reading abstracts & full-text PDFs…",
+  "Verifying claims with Private AI…",
+  "Finding verified alternative sources…",
 ];
 
 export default function App() {
@@ -92,6 +90,7 @@ export default function App() {
 
   // Result state
   const [loading, setLoading] = useState(false);
+  const [loadingStepIndex, setLoadingStepIndex] = useState(0);
   const [loadingStep, setLoadingStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<CheckResponse | null>(null);
@@ -110,34 +109,43 @@ export default function App() {
   );
   const [externalAskTrigger, setExternalAskTrigger] =
     useState<ExternalAskTrigger | null>(null);
+  const [dismissBubbleSignal, setDismissBubbleSignal] = useState(0);
 
   // Feedback log (persisted in localStorage for user-testing sessions & CSV export)
   const [feedbackEntries, setFeedbackEntries] = useState<FeedbackEntry[]>(() =>
     loadFeedbackEntries()
   );
 
-  async function handleRunCheck() {
+  async function handleRunCheck(overrideText?: string) {
+    const isOverride = typeof overrideText === "string";
+    const textToUse = isOverride ? overrideText : text;
+    const useUpload = !isOverride && activeTab === "upload" && file !== null;
+
     setLoading(true);
     setError(null);
     setActiveFilter("ALL");
 
     let stepIndex = 0;
+    setLoadingStepIndex(0);
     setLoadingStep(LOADING_STEPS[0]);
     const timer = window.setInterval(() => {
       stepIndex = Math.min(stepIndex + 1, LOADING_STEPS.length - 1);
+      setLoadingStepIndex(stepIndex);
       setLoadingStep(LOADING_STEPS[stepIndex]);
-    }, 1100);
+    }, 1250);
 
     try {
       const config = { useMock, backendUrl };
-      const outcome =
-        activeTab === "upload" && file
-          ? await checkFile(file, judge, findFixes, config)
-          : await checkText({ text, judge, find_fixes: findFixes }, config);
+      const outcome = useUpload && file
+        ? await checkFile(file, judge, findFixes, config)
+        : await checkText(
+            { text: textToUse, judge, find_fixes: findFixes },
+            config
+          );
 
       setResponse(outcome.data);
       setCheckedJudge(judge);
-      setCheckedText(activeTab === "paste" ? text : "");
+      setCheckedText(useUpload ? "" : textToUse);
       setSourceLabel(outcome.source);
       setAppliedFixes({});
       setFixError(null);
@@ -156,8 +164,17 @@ export default function App() {
     } finally {
       window.clearInterval(timer);
       setLoading(false);
+      setLoadingStepIndex(0);
       setLoadingStep("");
     }
+  }
+
+  function handleRunSampleFromHero() {
+    if (loading) return;
+    const sample = useMock ? SAMPLE_INPUT_TEXT : REAL_SAMPLE_INPUT_TEXT;
+    setActiveTab("paste");
+    setText(sample);
+    void handleRunCheck(sample);
   }
 
   function handleFilterChange(nextFilter: VerdictFilter) {
@@ -324,6 +341,19 @@ export default function App() {
     });
   }
 
+  function handleResetHome() {
+    setResponse(null);
+    setInputCollapsed(false);
+    setError(null);
+    setFixError(null);
+    setSelectedId(null);
+    setAppliedFixes({});
+    setActiveFilter("ALL");
+    setCheckedText("");
+    setSourceLabel("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function handleAskCitoFromDetail(item: CheckResultItem) {
     setSelectedId(item.cited_sentence.sentence_id);
     const prompt =
@@ -366,6 +396,7 @@ export default function App() {
       <Header
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+        onResetHome={handleResetHome}
         useMock={useMock}
         onUseMockChange={setUseMock}
         backendUrl={backendUrl}
@@ -376,10 +407,10 @@ export default function App() {
         onClearFeedback={handleClearFeedback}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 pt-6 pb-28 sm:px-6 space-y-5">
         {/* Editorial Hero + Live Specimen Preview (shown before first run) */}
         {!response && (
-          <div className="grid gap-6 pt-2 pb-1 lg:grid-cols-12 lg:items-end">
+          <div className="grid gap-6 pt-1 pb-1 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
               <div className="inline-flex items-center gap-2 rounded-full border border-stone-300/80 bg-white/90 px-3 py-1 text-[11px] font-medium text-stone-600 shadow-2xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
@@ -395,6 +426,22 @@ export default function App() {
                 published paper, quote the exact evidence, explain overstatements or
                 contradictions, and help you fix weak citations honestly.
               </p>
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleRunSampleFromHero}
+                  disabled={loading}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#171614] px-4 py-2 text-xs font-medium text-white shadow-xs transition hover:bg-[#2E2C28] disabled:opacity-60 cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Try live sample essay</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <span className="text-xs text-stone-500">
+                  1-click demo with real published papers
+                </span>
+              </div>
             </div>
 
             {/* Annotated Editorial Specimen */}
@@ -430,40 +477,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Input Section (collapsible once results exist) */}
-        {response && inputCollapsed ? (
-          <div className="paper-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
-              <span className="h-2 w-2 rounded-full bg-emerald-600" />
-              <span>
-                Reviewing{" "}
-                <span className="font-medium text-[#171614]">
-                  {activeTab === "upload" && file ? file.name : "pasted draft"}
-                </span>
-              </span>
-              <span className="text-stone-300">·</span>
-              {checkedJudge === "both" ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-900">
-                  <Scale className="h-3 w-3 text-amber-700" />
-                  Compare: Local AI vs Gemini
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-900">
-                  <Lock className="h-3 w-3 text-emerald-700" />
-                  Private CiteCheck AI · Local
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setInputCollapsed(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#171614] hover:bg-stone-100 cursor-pointer"
-            >
-              <span>Edit assignment</span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : (
+        {/* Input Section (hidden when collapsed; Edit assignment lives cleanly inside SummaryBar) */}
+        {(!response || !inputCollapsed) && (
           <div className="space-y-2">
             {response && (
               <div className="flex justify-end">
@@ -491,7 +506,8 @@ export default function App() {
               onFindFixesChange={setFindFixes}
               loading={loading}
               loadingStep={loadingStep}
-              onSubmit={handleRunCheck}
+              loadingStepIndex={loadingStepIndex}
+              onSubmit={() => void handleRunCheck()}
             />
           </div>
         )}
@@ -565,6 +581,13 @@ export default function App() {
                   useMock={useMock}
                   judgeMode={checkedJudge}
                   appliedFixesCount={Object.keys(appliedFixes).length}
+                  draftLabel={
+                    activeTab === "upload" && file ? file.name : "pasted draft"
+                  }
+                  onEditAssignment={
+                    inputCollapsed ? () => setInputCollapsed(false) : undefined
+                  }
+                  onNewCheck={handleResetHome}
                 />
 
                 <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
@@ -606,6 +629,9 @@ export default function App() {
                       onApplySource={handleApplySource}
                       onUndoFix={handleUndoFix}
                       onAskCito={handleAskCitoFromDetail}
+                      onInteractFixPanel={() =>
+                        setDismissBubbleSignal((n) => n + 1)
+                      }
                       getVote={handleGetVote}
                       onFeedback={handleFeedback}
                     />
@@ -630,12 +656,13 @@ export default function App() {
         onApplySource={handleApplySource}
         onCopyRevisedDraft={handleCopyRevisedDraft}
         externalAskTrigger={externalAskTrigger}
+        dismissBubbleSignal={dismissBubbleSignal}
         useMock={useMock}
         backendUrl={backendUrl}
       />
 
       {/* Ethics & Accuracy Disclaimer */}
-      <footer className="border-t border-stone-200/80 bg-[#FAF9F6]/90 py-5 dark:border-stone-800 dark:bg-[#121110]/90">
+      <footer className="border-t border-stone-300/80 bg-white/85 py-5 dark:border-stone-800 dark:bg-[#161412]/90">
         <div className="mx-auto max-w-6xl px-6 text-center text-xs text-stone-500">
           This tool helps you check citations. It can make mistakes; always read the
           source yourself before citing it.
