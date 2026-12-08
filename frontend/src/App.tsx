@@ -82,11 +82,11 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<InputTab>("paste");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [compareWithGemini, setCompareWithGemini] = useState(false);
+  const [compareWithIlmu, setCompareWithIlmu] = useState(false);
   const [findFixes, setFindFixes] = useState(true);
   const [inputCollapsed, setInputCollapsed] = useState(false);
 
-  const judge: JudgeMode = compareWithGemini ? "both" : "nli";
+  const judge: JudgeMode = compareWithIlmu ? "both" : "nli";
 
   // Result state
   const [loading, setLoading] = useState(false);
@@ -401,8 +401,8 @@ export default function App() {
         onUseMockChange={setUseMock}
         backendUrl={backendUrl}
         onBackendUrlChange={setBackendUrl}
-        compareWithGemini={compareWithGemini}
-        onCompareWithGeminiChange={setCompareWithGemini}
+        compareWithIlmu={compareWithIlmu}
+        onCompareWithIlmuChange={setCompareWithIlmu}
         feedbackEntries={feedbackEntries}
         onClearFeedback={handleClearFeedback}
       />
@@ -500,8 +500,8 @@ export default function App() {
               onFileChange={setFile}
               activeTab={activeTab}
               onTabChange={setActiveTab}
-              compareWithGemini={compareWithGemini}
-              onExitCompare={() => setCompareWithGemini(false)}
+              compareWithIlmu={compareWithIlmu}
+              onExitCompare={() => setCompareWithIlmu(false)}
               findFixes={findFixes}
               onFindFixesChange={setFindFixes}
               loading={loading}

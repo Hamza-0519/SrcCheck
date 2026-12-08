@@ -77,7 +77,7 @@ export function SummaryBar({
             {judgeMode === "both" ? (
               <span className="inline-flex items-center gap-1 font-medium text-amber-800">
                 <Scale className="h-3 w-3" />
-                Compare: CiteCheck AI vs Gemini
+                Compare: CiteCheck AI vs ILMU
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 font-medium text-emerald-800">

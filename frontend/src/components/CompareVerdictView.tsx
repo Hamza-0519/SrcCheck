@@ -93,8 +93,8 @@ export function CompareVerdictView({
           verdict={nliVerdict}
         />
         <JudgeMiniCard
-          title="Gemini (Baseline)"
-          subtitle="Cloud LLM"
+          title="ILMU (Cloud)"
+          subtitle="ILMU Cloud LLM"
           icon={Zap}
           verdict={llmVerdict}
         />
