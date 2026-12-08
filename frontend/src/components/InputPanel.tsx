@@ -29,7 +29,7 @@ interface InputPanelProps {
   onFileChange: (next: File | null) => void;
   activeTab: InputTab;
   onTabChange: (next: InputTab) => void;
-  compareWithGemini: boolean;
+  compareWithIlmu: boolean;
   onExitCompare: () => void;
   findFixes: boolean;
   onFindFixesChange: (next: boolean) => void;
@@ -53,7 +53,7 @@ export function InputPanel({
   onFileChange,
   activeTab,
   onTabChange,
-  compareWithGemini,
+  compareWithIlmu,
   onExitCompare,
   findFixes,
   onFindFixesChange,
@@ -243,12 +243,12 @@ export function InputPanel({
       {/* Bottom Controls: Private AI Badge + Auto-Fix Toggle + Primary CTA */}
       <div className="flex flex-col gap-4 border-t border-stone-200/80 bg-[#FAF9F6]/60 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1">
-          {compareWithGemini ? (
+          {compareWithIlmu ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/90 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-950">
                   <Scale className="h-3.5 w-3.5 text-amber-700" />
-                  Demo Compare: CiteCheck AI vs Gemini
+                  Demo Compare: CiteCheck AI vs ILMU
                 </span>
                 <button
                   type="button"
@@ -259,7 +259,7 @@ export function InputPanel({
                 </button>
               </div>
               <p className="text-[11px] text-stone-500">
-                Benchmarks our fine-tuned private verifier side-by-side against Gemini.
+                Benchmarks our fine-tuned private verifier side-by-side against ILMU.
               </p>
             </>
           ) : (

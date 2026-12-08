@@ -27,8 +27,8 @@ interface HeaderProps {
   onUseMockChange: (next: boolean) => void;
   backendUrl: string;
   onBackendUrlChange: (next: string) => void;
-  compareWithGemini: boolean;
-  onCompareWithGeminiChange: (next: boolean) => void;
+  compareWithIlmu: boolean;
+  onCompareWithIlmuChange: (next: boolean) => void;
   feedbackEntries: FeedbackEntry[];
   onClearFeedback: () => void;
 }
@@ -41,8 +41,8 @@ export function Header({
   onUseMockChange,
   backendUrl,
   onBackendUrlChange,
-  compareWithGemini,
-  onCompareWithGeminiChange,
+  compareWithIlmu,
+  onCompareWithIlmuChange,
   feedbackEntries,
   onClearFeedback,
 }: HeaderProps) {
@@ -143,7 +143,7 @@ export function Header({
               }`}
             />
             <span>{useMock ? "Mock data" : "Private AI"}</span>
-            {compareWithGemini && (
+            {compareWithIlmu && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
                 <Scale className="h-2.5 w-2.5" />
                 Compare
@@ -265,35 +265,35 @@ export function Header({
                 </button>
               </div>
 
-              {/* Hidden Demo Toggle: Compare Local AI vs Gemini */}
+              {/* Hidden Demo Toggle: Compare Local AI vs ILMU */}
               <div className="mt-2.5 flex items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2.5">
                 <div className="min-w-0">
                   <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#171614]">
-                    {compareWithGemini ? (
+                    {compareWithIlmu ? (
                       <Scale className="h-3.5 w-3.5 text-amber-600" />
                     ) : (
                       <Lock className="h-3.5 w-3.5 text-emerald-700" />
                     )}
-                    Compare with Gemini
+                    Compare with ILMU
                   </p>
                   <p className="text-[11px] text-stone-500">
-                    Demo mode: benchmark our private AI side-by-side against Gemini
+                    Demo mode: benchmark our private AI side-by-side against ILMU
                   </p>
                 </div>
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={compareWithGemini}
-                  onClick={() => onCompareWithGeminiChange(!compareWithGemini)}
+                  aria-checked={compareWithIlmu}
+                  onClick={() => onCompareWithIlmuChange(!compareWithIlmu)}
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
-                    compareWithGemini
+                    compareWithIlmu
                       ? "bg-amber-600"
                       : "bg-stone-300 dark:bg-stone-700"
                   }`}
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#FAF9F6] transition ${
-                      compareWithGemini ? "translate-x-4.5" : "translate-x-1"
+                      compareWithIlmu ? "translate-x-4.5" : "translate-x-1"
                     }`}
                   />
                 </button>

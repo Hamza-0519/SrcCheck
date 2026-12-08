@@ -186,7 +186,7 @@ export function DetailPanel({
                 </span>
               ) : (
                 <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
-                  Gemini · Cloud
+                  ILMU · Cloud
                 </span>
               )}
             </div>
