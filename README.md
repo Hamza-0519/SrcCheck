@@ -222,11 +222,21 @@ SrcCheck/
 
 ---
 
-## Ethics, Privacy & Honest Limitations
+## Ethics, Privacy & Limitations
 
+### Ethics & Privacy
 - **Assistive, not punitive:** CiteCheck coaches students on citing accurately; it never accuses students of plagiarism or misconduct.
+- **Privacy-first by default:** Our local 4-class `DeBERTa` verifier and `Qwen2.5-3B` coach can run 100% locally so student drafts never need to leave the user's or university's machine.
 - **Never invents references:** Alternative sources come exclusively from real scholarly databases and must pass strict `SUPPORTS` verification—otherwise CiteCheck honestly reports *no supporting paper found*.
-- **Paywalled papers:** When full text is unavailable and only a brief abstract exists, CiteCheck conservatively outputs `CANT_TELL`. Always read the source yourself before citing it.
+
+### Known Limitations
+- **Paywalled & non-open-access papers:** Full-text PDF reading relies on open-access copies (OpenAlex, Unpaywall, arXiv). For paywalled journals or books, CiteCheck falls back to the abstract and conservatively returns `CANT_TELL` when a claim depends on details only found inside the full paper.
+- **Unindexed & non-academic sources:** Paper lookup queries OpenAlex, Semantic Scholar, and Crossref. Websites, blog posts, news articles, textbooks without DOIs, corporate/government reports, and Google Scholar-only grey literature often cannot be resolved and will return `CANT_TELL`.
+- **Citation & reference formatting sensitivity:** Extraction supports standard APA (author-year) and IEEE (`[1]`) citations with a References/Bibliography list (plus inline per-section `Reference (APA):` blocks). Missing reference entries, misspelled author names, secondary citations (`as cited in`), or unusual custom styles can prevent matching a sentence to its paper.
+- **Tables, figures & multi-paper synthesis:** Full-text extraction reads prose paragraphs from PDFs; statistics embedded inside complex tables or charts—or claims synthesized across multiple studies—may be missed by passage retrieval.
+- **Cold-start latency & API rate limits:** First-time checks on uncached essays with many unique citations require live scholarly lookups, PDF downloads, and optional *"Fix it for me"* paper searches (which can take 1–3 minutes before SQLite caching brings repeat runs under 3 seconds).
+- **Language & domain scope:** Both local models are trained primarily on English scientific/academic text; non-English essays and specialized legal or humanities citation styles are not yet supported.
+- **Always verify against the original source:** Automated NLI and LLM judges can still make occasional mistakes—students should use the quoted passage as a starting point and read the source paper before submitting.
 
 ---
 
