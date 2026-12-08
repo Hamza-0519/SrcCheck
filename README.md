@@ -1,10 +1,17 @@
 # CiteCheck — *"Does Your Source Actually Say That?"*
 
-**Built for ILMUcode: Jom Bina!**
+**Built with [ILMUcode](https://console.ilmu.ai) for ILMUcode: Jom Bina! (YTL AI Labs)**
 
-CiteCheck verifies every cited sentence in a student's essay against the **real published paper** (reading the abstract and open-access **full-text PDF**), explains *why* a citation is accurate, overstated, contradicted, or unsupported, and lets the student **fix weak citations in 1 click**—using a **100% private, custom two-model local AI stack**.
+CiteCheck verifies every cited sentence in a student's essay against the **real published paper** (reading the abstract and open-access **full-text PDF**), explains *why* a citation is accurate, overstated, contradicted, or unsupported, and lets the student **fix weak citations in 1 click**—combining **ILMU (`ilmu-mini-v3.3`)** with our **100% private two-model local AI stack**.
 
 > *"Other tools tell students their citation is wrong. We show them why, and then help them fix it with an honest reword or a verified paper that actually says what they wrote."*
+
+---
+
+## Built with ILMUcode & ILMU API
+
+- **Development with ILMUcode:** CiteCheck was developed during Build Week with assistance from **ILMUcode** (YTL AI Labs' coding platform API) for code generation, refactoring, testing, and documentation.
+- **Cloud LLM Integration (`ilmu-mini-v3.3`):** Our OpenAI-compatible LLM judge, Compare Mode (*"Compare with ILMU"*), and coaching/Cito cloud fallback connect directly to **ILMU's API** (`https://api.ilmu.ai/v1`, model `ilmu-mini-v3.3`).
 
 ---
 
@@ -17,7 +24,7 @@ CiteCheck verifies every cited sentence in a student's essay against the **real 
 - **100% Private Local Two-Model AI Stack:**
   - **4-Class Verifier:** Fine-tuned `DeBERTa-v3-base` (`yanfei01/citecheck-deberta-v3-base-4class`) natively predicting `SUPPORTS`, `CONTRADICTS`, `OVERSTATES`, and `NOT_MENTIONED` (plus `CANT_TELL` when evidence is insufficient).
   - **Local Coach & Mascot Model:** QLoRA fine-tuned `Qwen2.5-3B-Instruct` (`1.80 GB` Q4_K_M GGUF via Ollama) generating supportive coaching, honest rewords, and grounded Q&A—so student essays never need to leave the university's machine.
-  - **Built-in Compare Mode (Demo Toggle):** Hidden *"Compare with Gemini"* switch in the top-right Settings menu lets judges benchmark our private local AI side-by-side against Gemini (`gemini-3.5-flash-lite`).
+  - **Built-in Compare Mode (Demo Toggle):** Hidden *"Compare with ILMU"* switch in the top-right Settings menu lets judges benchmark our private local AI side-by-side against **ILMU** (`ilmu-mini-v3.3`).
 - **Open-Access Full-Text PDF Reading (`backend/fulltext.py`):** Automatically fetches, parses, cleans, and caches open-access PDFs via OpenAlex / Unpaywall / arXiv so evidence comes from Results & Discussion passages rather than abstracts alone.
 - **Interactive *Cito* Citation Copilot:** Reactive editorial mascot with proactive contextual tips, a step-by-step **Guided Fix Tour**, and grounded Q&A that refuses to invent facts outside the retrieved evidence.
 - **Editorial Light & Dark Mode:** Clean split-screen Annotated Manuscript + Inspector UI with `.pdf` / `.docx` upload, multi-citation sentence grouping, and built-in 👍/👎 + fix-usage CSV export.
@@ -41,7 +48,7 @@ Assignment (.txt / .pdf / .docx)
         │
         ▼
 [4] Judge claim vs. evidence (4-class DeBERTa v2        (backend/judge_nli.py
-    + local Qwen2.5-3B QLoRA coach, or Gemini compare)   + backend/coach_local.py)
+    + local Qwen2.5-3B QLoRA coach, or ILMU compare)     + backend/coach_local.py)
         │
         ▼
 [5] Fix it for me (flagged citations only):             (backend/fix.py)
@@ -121,10 +128,11 @@ OLLAMA_COACH_MODEL=citecheck-coach
 FULL_TEXT=1
 LLM_CACHE=1
 
-# Optional: Gemini fallback / Compare Mode
-LLM_API_KEY=
-LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_MODEL=gemini-3.5-flash-lite
+# ILMU API (Compare Mode & cloud fallback — get your personal key at https://console.ilmu.ai)
+LLM_API_KEY=sk-your_ilmu_api_key
+LLM_BASE_URL=https://api.ilmu.ai/v1
+LLM_MODEL=ilmu-mini-v3.3
+LLM_RPM=60
 ```
 
 ### 2. Optional: Load the Local `Qwen2.5-3B` Coach Model in Ollama
@@ -155,7 +163,7 @@ npm run dev
 ```
 Open `http://localhost:5173`.
 - Works immediately in **Private CiteCheck AI** mode against `http://localhost:8000`.
-- Click the top-right **Private AI ⚙** pill to toggle **Mock Mode** (preview UI without running FastAPI), configure a remote backend URL, or enable the **Demo: Compare with Gemini** view.
+- Click the top-right **Private AI ⚙** pill to toggle **Mock Mode** (preview UI without running FastAPI), configure a remote backend URL, or enable the **Demo: Compare with ILMU** view.
 
 ---
 
@@ -194,7 +202,7 @@ SrcCheck/
 │   ├── fulltext.py           # Open-access PDF download, text cleaning & caching
 │   ├── retrieve.py           # Sentence-transformer evidence retrieval
 │   ├── judge_nli.py          # 4-class DeBERTa verifier + local coach integration
-│   ├── judge_llm.py          # Gemini baseline judge (used in Compare Mode & fallback)
+│   ├── judge_llm.py          # Cloud LLM judge via ILMU API (Compare Mode & fallback)
 │   ├── coach_local.py        # Local Qwen2.5-3B QLoRA/GGUF connector (Ollama + HF/PEFT)
 │   ├── fix.py                # Alternative paper search, cross-encoder reranking & SUPPORTS filter
 │   ├── chat.py               # Grounded Cito mascot Q&A endpoint
