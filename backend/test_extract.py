@@ -149,3 +149,28 @@ def test_group_author_acronym_links_to_full_name():
 def test_acronym_needs_matching_year():
     text = "Activity matters (WHO, 2015).\n\nReferences\n\nWorld Health Organization. (2020). Guidelines.\n"
     assert extract_cited_sentences(text)[0].reference_raw is None
+
+
+def test_inline_per_section_reference_apa_blocks():
+    text = (
+        "Variable: Benefit per order\n"
+        "Supporting Evidence:\n"
+        "Delays in cross-system data integration cause incomplete business data "
+        "(Haug, Zachariassen, & van Liempd, 2011).\n"
+        "Reference (APA):\n"
+        "Haug, A., Zachariassen, F., & van Liempd, D. (2011). The costs of poor data quality. "
+        "Journal of Industrial Engineering and Management, 4(2), 168–193.\n\n"
+        "Variable: Order item product price\n"
+        "Supporting Evidence:\n"
+        "Large retail platforms rely on distributed replication across regions (Bollam, 2025).\n"
+        "Reference in APA format:\n"
+        "Bollam, A. (2025). Synchronizing data at scale in e-commerce and retail platforms. "
+        "World Journal of Advanced Engineering Technology and Sciences, 15(3), 239–247.\n"
+        "https://doi.org/10.30574/wjaets.2025.15.3.0888\n"
+    )
+    cited = extract_cited_sentences(text)
+    assert len(cited) == 2
+    assert cited[0].citation_marker == "(Haug, Zachariassen, & van Liempd, 2011)"
+    assert cited[0].reference_raw is not None and cited[0].reference_raw.startswith("Haug, A.")
+    assert cited[1].citation_marker == "(Bollam, 2025)"
+    assert cited[1].reference_raw is not None and "10.30574/wjaets.2025.15.3.0888" in cited[1].reference_raw

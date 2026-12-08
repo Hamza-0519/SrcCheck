@@ -23,8 +23,16 @@ REF_HEADING_RE = re.compile(
     r"^\s*(references|reference list|bibliography|works cited|sources)\s*:?\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
+INLINE_REF_HEADING_RE = re.compile(
+    r"^\s*references?(?:\s*\([^)\n]{1,25}\)|\s+in\s+[A-Za-z0-9\s\-]{1,25}format)?\s*:\s*$",
+    re.IGNORECASE,
+)
+_NEXT_SECTION_RE = re.compile(
+    r"^\s*(?:variable|type of missingness|selected treatment|potential reason|supporting evidence|ai acknowledgement)\b",
+    re.IGNORECASE,
+)
 
-NAME = r"[A-Z][A-Za-zÀ-ÿ'’\-]+(?:\s(?:van|von|de|der|da|di|le|la)\s[A-Z][A-Za-zÀ-ÿ'’\-]+)?"
+NAME = r"(?:(?:van|von|de|der|da|di|le|la)\s+)?[A-Z][A-Za-zÀ-ÿ'’\-]+(?:\s(?:van|von|de|der|da|di|le|la)\s[A-Z][A-Za-zÀ-ÿ'’\-]+)?"
 AUTHORS = rf"{NAME}(?:\s*(?:,\s*{NAME})*\s*,?\s*(?:&|and)\s+{NAME})?(?:\s+et\s+al\.?)?"
 YEAR = r"(?:19|20)\d{2}[a-z]?|n\.d\."
 
@@ -59,13 +67,39 @@ def normalise_name(name: str) -> str:
     return re.sub(r"[^a-z]", "", name.lower())
 
 
+def _extract_inline_reference_blocks(text: str) -> tuple[str, str]:
+    """Handle reports with per-section 'Reference (APA):' / 'Reference in APA format:' blocks."""
+    body_lines: list[str] = []
+    ref_blocks: list[str] = []
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        if INLINE_REF_HEADING_RE.match(lines[i]):
+            i += 1
+            block: list[str] = []
+            while i < len(lines):
+                ln = lines[i].strip()
+                if not ln or INLINE_REF_HEADING_RE.match(lines[i]) or _NEXT_SECTION_RE.match(ln):
+                    break
+                block.append(ln)
+                i += 1
+            if block:
+                ref_blocks.append("\n".join(block))
+            continue
+        body_lines.append(lines[i])
+        i += 1
+    return "\n".join(body_lines), "\n\n".join(ref_blocks)
+
+
 def split_body_and_references(text: str) -> tuple[str, str]:
-    """Split at the LAST 'References'-style heading. Returns (body, references)."""
+    """Split at the LAST 'References'-style heading, or collect inline 'Reference (APA):' blocks."""
     matches = list(REF_HEADING_RE.finditer(text))
-    if not matches:
-        return text, ""
-    m = matches[-1]
-    return text[: m.start()], text[m.end():]
+    if matches:
+        m = matches[-1]
+        return text[: m.start()], text[m.end():]
+    if any(INLINE_REF_HEADING_RE.match(ln) for ln in text.splitlines()):
+        return _extract_inline_reference_blocks(text)
+    return text, ""
 
 
 def split_paragraphs(body: str) -> list[str]:
